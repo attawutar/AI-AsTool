@@ -37,6 +37,8 @@ npm run dev
 # Backend:  http://localhost:3001
 ```
 
+Open [http://localhost:5173/](http://localhost:5173/) in your browser. Vite serves and transforms the JSX used by `index.html`.
+
 Open two browser windows (or use your phone on the same WiFi) to test both Host and Participant flows.
 
 ---
