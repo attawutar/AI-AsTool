@@ -16,34 +16,64 @@ async function getPDFJS() {
 }
 
 // ─── Shared UI ────────────────────────────────────────────────────────────────
-function Bg() {
-  return <div className="fixed inset-0 -z-10 bg-[#0a0f1e]"><div className="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl animate-pulse"/><div className="absolute top-1/3 -right-32 w-80 h-80 rounded-full bg-purple-500/10 blur-3xl animate-pulse" style={{animationDelay:'1s'}}/></div>
+function Card({ children, className = '', ...rest }) {
+  return <div {...rest} className={`tool-panel ${className}`}>{children}</div>
 }
-function Card({children,className='', ...rest}){return <div {...rest} className={`rounded-2xl border border-white/[0.06] bg-white/[0.04] backdrop-blur-xl p-5 ${className}`}>{children}</div>}
-function Btn({children,onClick,v='primary',className='',disabled=false,size='md'}){
-  const sz={sm:'px-3 py-1.5 text-sm',md:'px-5 py-2.5 text-base',lg:'px-6 py-3 text-lg'}
-  const vs={primary:'bg-gradient-to-r from-cyan-500 to-purple-500 text-white shadow-lg shadow-cyan-500/20 hover:scale-105',secondary:'bg-white/[0.08] text-white border border-white/10 hover:bg-white/[0.14]',danger:'bg-gradient-to-r from-red-500 to-pink-500 text-white hover:scale-105',success:'bg-gradient-to-r from-emerald-500 to-teal-500 text-white hover:scale-105'}
-  return <button onClick={onClick} disabled={disabled} className={`font-semibold rounded-xl transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${sz[size]} ${vs[v]} ${className}`}>{children}</button>
-}
-function Spin(){return <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin inline-block"/>}
-function Back({onBack}){return <button onClick={onBack} className="flex items-center gap-1.5 text-white/50 hover:text-white text-sm mb-4 transition-colors">← Back</button>}
 
-function Drop({accept,multiple=false,onFiles,icon='📁',label}){
-  const ref=useRef()
+function Btn({ children, onClick, v = 'primary', className = '', disabled = false, size = 'md' }) {
+  const sizes = { sm: 'px-3 py-1.5 text-sm', md: 'px-5 py-2.5 text-base', lg: 'px-6 py-3 text-lg' }
+  return <button type="button" onClick={onClick} disabled={disabled}
+    className={`tool-button tool-button--${v} ${sizes[size]} ${className}`}>{children}</button>
+}
+
+function Spin() {
+  return <span role="status" aria-label="Loading" className="tool-spinner" />
+}
+
+function Back({ onBack }) {
+  return <button type="button" onClick={onBack} className="tool-back">← Back</button>
+}
+
+function Drop({ accept, multiple = false, onFiles, label, disabled = false }) {
+  const input = useRef(null)
+  const [error, setError] = useState('')
+
+  const pick = (fileList) => {
+    const files = Array.from(fileList)
+    if (disabled || !files.length) return
+    if (!multiple && files.length > 1) return setError('Choose one file at a time.')
+    const types = accept.split(',').map(type => type.trim().toLowerCase())
+    const supported = files.every(file => types.some(type => {
+      if (type.startsWith('.')) return file.name.toLowerCase().endsWith(type)
+      if (type.endsWith('/*')) return file.type.startsWith(type.slice(0, -1))
+      return file.type === type
+    }))
+    if (!supported) return setError('Choose a supported file type.')
+    setError('')
+    onFiles(files)
+  }
+
   return (
-    <div onClick={()=>ref.current?.click()} className="border-2 border-dashed border-white/20 rounded-xl p-8 text-center cursor-pointer hover:border-cyan-500/50 hover:bg-white/[0.02] transition-all">
-      <input ref={ref} type="file" accept={accept} multiple={multiple} className="hidden" onChange={e=>{if(e.target.files.length)onFiles([...e.target.files]);e.target.value=''}}/>
-      <div className="text-4xl mb-2">{icon}</div>
-      <p className="text-white/60 text-sm">{label||`Drop ${multiple?'files':'a file'} here`}</p>
-      <p className="text-white/30 text-xs mt-1">or click to browse</p>
+    <div onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); pick(event.dataTransfer.files) }}>
+      <input ref={input} type="file" accept={accept} multiple={multiple} disabled={disabled} className="hidden"
+        onChange={event => { pick(event.target.files); event.target.value = '' }} />
+      <button type="button" className="tool-drop" disabled={disabled} onClick={() => input.current?.click()}>
+        <span className="grid h-12 w-12 place-items-center rounded-xl bg-accent text-2xl text-on-accent" aria-hidden="true">↑</span>
+        <span className="text-lg font-bold">{label || 'Choose files'}</span>
+        <span className="text-sm text-muted">Browse or drop {multiple ? 'files' : 'a file'} here</span>
+      </button>
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
     </div>
   )
 }
 
-function StatusMsg({status}){
-  if(!status)return null
-  const is=status.startsWith('✓')
-  return <div className={`p-3 rounded-xl text-sm mt-3 ${is?'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20':'bg-red-500/10 text-red-400 border border-red-500/20'}`}>{status}</div>
+function StatusMsg({ status, busy }) {
+  if (!status) return null
+  const success = status.startsWith('✓')
+  const appearance = busy ? 'border-line bg-soft text-ink'
+    : success ? 'border-success/25 bg-success/10 text-success'
+      : 'border-danger/25 bg-danger/10 text-danger'
+  return <div role={busy || success ? 'status' : 'alert'} className={`mt-3 rounded-xl border p-3 text-sm ${appearance}`}>{status}</div>
 }
 
 // ─── 1. Merge PDFs ────────────────────────────────────────────────────────────
@@ -65,13 +95,13 @@ function MergePDF({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">📎 Merge PDFs</h1>
-        <Drop accept=".pdf" multiple icon="📄" label="Add PDF files (in order)" onFiles={add}/>
-        {files.length>0&&<div className="mt-3 space-y-2">{files.map((f,i)=><div key={i} className="flex items-center gap-2 text-sm"><span className="text-white/70 flex-1 truncate">{f.name}</span><span className="text-white/30">{fmtSize(f.size)}</span><button onClick={()=>remove(i)} className="text-white/30 hover:text-red-400">×</button></div>)}</div>}
-        <StatusMsg status={status}/>
+        <h1 className="text-ink font-black text-2xl mb-6">Merge PDFs</h1>
+        <Drop accept=".pdf" multiple label="Add PDF files (in order)" onFiles={add}/>
+        {files.length>0&&<div className="mt-3 space-y-2">{files.map((f,i)=><div key={i} className="flex items-center gap-2 text-sm"><span className="text-muted flex-1 truncate">{f.name}</span><span className="text-muted">{fmtSize(f.size)}</span><button onClick={()=>remove(i)} className="text-muted hover:text-danger">×</button></div>)}</div>}
+        <StatusMsg status={status} busy={busy}/>
         <Btn onClick={merge} disabled={files.length<2||busy} className="w-full mt-4">{busy?<Spin/>:`Merge ${files.length} files`}</Btn>
       </div>
     </div>
@@ -102,18 +132,18 @@ function SplitPDF({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">✂️ Split PDF</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload a PDF to split" onFiles={load}/>:<>
-          <Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p><p className="text-white/40 text-xs mt-1">{pages} pages · {fmtSize(file.size)}</p></Card>
+        <h1 className="text-ink font-black text-2xl mb-6">Split PDF</h1>
+        {!file?<Drop accept=".pdf" label="Upload a PDF to split" onFiles={load}/>:<>
+          <Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p><p className="text-muted text-xs mt-1">{pages} pages · {fmtSize(file.size)}</p></Card>
           <Card className="mb-3">
-            <label className="text-white/50 text-xs uppercase tracking-widest block mb-2">Pages to extract (e.g. 1-3, 5, 8-10)</label>
-            <input value={range} onChange={e=>setRange(e.target.value)} placeholder={`Leave blank to extract all ${pages} pages`} className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/30 outline-none focus:border-cyan-500/50 text-sm"/>
+            <label className="text-muted text-xs uppercase tracking-widest block mb-2">Pages to extract (e.g. 1-3, 5, 8-10)</label>
+            <input value={range} onChange={e=>setRange(e.target.value)} placeholder={`Leave blank to extract all ${pages} pages`} className="w-full bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm"/>
           </Card>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&<Btn onClick={split} disabled={busy} className="w-full mt-2">{busy?<Spin/>:'Extract Pages'}</Btn>}
         {file&&<Btn v="secondary" onClick={()=>{setFile(null);setPages(0);setRange('');setStatus('')}} className="w-full mt-2">Choose Different File</Btn>}
       </div>
@@ -138,25 +168,25 @@ function OrganizePDF({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">🗂️ Organize Pages</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF to organize" onFiles={load}/>:<>
-          <p className="text-white/40 text-xs mb-3">{order.length} pages remaining</p>
+        <h1 className="text-ink font-black text-2xl mb-6">Organize Pages</h1>
+        {!file?<Drop accept=".pdf" label="Upload PDF to organize" onFiles={load}/>:<>
+          <p className="text-muted text-xs mb-3">{order.length} pages remaining</p>
           <div className="space-y-1.5 mb-4 max-h-72 overflow-y-auto">
             {order.map((orig,i)=>(
-              <div key={i} className="flex items-center gap-2 bg-white/[0.04] rounded-xl px-3 py-2">
-                <span className="text-white/30 text-xs w-6">#{i+1}</span>
-                <span className="text-white/70 text-sm flex-1">Page {orig+1}</span>
-                <button onClick={()=>move(i,-1)} disabled={i===0} className="text-white/30 hover:text-white disabled:opacity-20 px-1">↑</button>
-                <button onClick={()=>move(i,1)} disabled={i===order.length-1} className="text-white/30 hover:text-white disabled:opacity-20 px-1">↓</button>
-                <button onClick={()=>remove(i)} className="text-white/30 hover:text-red-400 px-1">×</button>
+              <div key={i} className="flex items-center gap-2 bg-soft rounded-xl px-3 py-2">
+                <span className="text-muted text-xs w-6">#{i+1}</span>
+                <span className="text-muted text-sm flex-1">Page {orig+1}</span>
+                <button onClick={()=>move(i,-1)} disabled={i===0} className="text-muted hover:text-ink disabled:opacity-20 px-1">↑</button>
+                <button onClick={()=>move(i,1)} disabled={i===order.length-1} className="text-muted hover:text-ink disabled:opacity-20 px-1">↓</button>
+                <button onClick={()=>remove(i)} className="text-muted hover:text-danger px-1">×</button>
               </div>
             ))}
           </div>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&<Btn onClick={save} disabled={busy||!order.length} className="w-full">{busy?<Spin/>:'Save PDF'}</Btn>}
       </div>
     </div>
@@ -175,13 +205,13 @@ function CompressPDF({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">🗜️ Compress PDF</h1>
-        <p className="text-white/40 text-xs mb-4">Re-encodes the PDF structure. Works best on PDFs with duplicate objects or metadata bloat.</p>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF to compress" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p><p className="text-white/40 text-xs mt-1">{fmtSize(file.size)}</p></Card>}
-        <StatusMsg status={status}/>
+        <h1 className="text-ink font-black text-2xl mb-6">Compress PDF</h1>
+        <p className="text-muted text-xs mb-4">Re-encodes the PDF structure. Works best on PDFs with duplicate objects or metadata bloat.</p>
+        {!file?<Drop accept=".pdf" label="Upload PDF to compress" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p><p className="text-muted text-xs mt-1">{fmtSize(file.size)}</p></Card>}
+        <StatusMsg status={status} busy={busy}/>
         {file&&<><Btn onClick={compress} disabled={busy} className="w-full mt-3">{busy?<Spin/>:'Compress & Download'}</Btn><Btn v="secondary" onClick={()=>{setFile(null);setStatus('')}} className="w-full mt-2">Choose Different File</Btn></>}
       </div>
     </div>
@@ -217,16 +247,16 @@ function PDFToImage({onBack}){
   const dl=(p)=>{const a=document.createElement('a');a.href=p.url;a.download=p.name;a.click()}
   const dlAll=()=>previews.forEach((p,i)=>setTimeout(()=>dl(p),i*200))
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">🖼️ PDF → Images</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF to convert" onFiles={([f])=>{setFile(f);setStatus('');setPreviews([])}}/>:<Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p><p className="text-white/40 text-xs mt-1">{fmtSize(file.size)}</p></Card>}
-        <StatusMsg status={status}/>
+        <h1 className="text-ink font-black text-2xl mb-6">PDF → Images</h1>
+        {!file?<Drop accept=".pdf" label="Upload PDF to convert" onFiles={([f])=>{setFile(f);setStatus('');setPreviews([])}}/>:<Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p><p className="text-muted text-xs mt-1">{fmtSize(file.size)}</p></Card>}
+        <StatusMsg status={status} busy={busy}/>
         {file&&!previews.length&&<Btn onClick={convert} disabled={busy} className="w-full mt-3">{busy?<Spin/>:'Convert to JPG'}</Btn>}
         {previews.length>0&&<>
           <div className="grid grid-cols-3 gap-2 mt-3">
-            {previews.map((p,i)=><div key={i} className="relative cursor-pointer" onClick={()=>dl(p)}><img src={p.url} className="w-full rounded-lg border border-white/10"/><p className="text-white/40 text-xs text-center mt-1">p.{i+1}</p></div>)}
+            {previews.map((p,i)=><div key={i} className="relative cursor-pointer" onClick={()=>dl(p)}><img src={p.url} className="w-full rounded-lg border border-line"/><p className="text-muted text-xs text-center mt-1">p.{i+1}</p></div>)}
           </div>
           <Btn onClick={dlAll} className="w-full mt-4">⬇ Download All JPGs</Btn>
         </>}
@@ -259,18 +289,18 @@ function ImageCompress({onBack}){
   }
   const dlAll=()=>results.forEach((r,i)=>setTimeout(()=>dlBlob(r.blob,r.name),i*200))
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">📷 Compress Images</h1>
-        <Drop accept="image/*" multiple icon="🖼️" label="Upload images (JPG, PNG, etc.)" onFiles={fs=>setFiles(p=>[...p,...fs])}/>
-        {files.length>0&&<div className="mt-3 space-y-1 mb-4">{files.map((f,i)=><div key={i} className="flex items-center gap-2 text-sm"><span className="text-white/70 flex-1 truncate">{f.name}</span><button onClick={()=>setFiles(f=>f.filter((_,j)=>j!==i))} className="text-white/30 hover:text-red-400">×</button></div>)}</div>}
+        <h1 className="text-ink font-black text-2xl mb-6">Compress Images</h1>
+        <Drop accept="image/*" multiple label="Upload images (JPG, PNG, etc.)" onFiles={fs=>setFiles(p=>[...p,...fs])}/>
+        {files.length>0&&<div className="mt-3 space-y-1 mb-4">{files.map((f,i)=><div key={i} className="flex items-center gap-2 text-sm"><span className="text-muted flex-1 truncate">{f.name}</span><button onClick={()=>setFiles(f=>f.filter((_,j)=>j!==i))} className="text-muted hover:text-danger">×</button></div>)}</div>}
         <Card className="mb-4">
-          <label className="text-white/50 text-xs uppercase tracking-widest block mb-2">Quality: {Math.round(quality*100)}%</label>
-          <input type="range" min={10} max={95} value={Math.round(quality*100)} onChange={e=>setQuality(e.target.value/100)} className="w-full accent-cyan-500"/>
-          <div className="flex justify-between text-white/30 text-xs mt-1"><span>Smaller file</span><span>Better quality</span></div>
+          <label className="text-muted text-xs uppercase tracking-widest block mb-2">Quality: {Math.round(quality*100)}%</label>
+          <input type="range" min={10} max={95} value={Math.round(quality*100)} onChange={e=>setQuality(e.target.value/100)} className="w-full accent-accent"/>
+          <div className="flex justify-between text-muted text-xs mt-1"><span>Smaller file</span><span>Better quality</span></div>
         </Card>
-        {results.length>0&&<div className="mb-4 space-y-1">{results.map((r,i)=><div key={i} className="text-xs text-white/50">{r.name}: {fmtSize(r.orig)} → {fmtSize(r.comp)} ({Math.round((1-r.comp/r.orig)*100)}% saved)</div>)}</div>}
+        {results.length>0&&<div className="mb-4 space-y-1">{results.map((r,i)=><div key={i} className="text-xs text-muted">{r.name}: {fmtSize(r.orig)} → {fmtSize(r.comp)} ({Math.round((1-r.comp/r.orig)*100)}% saved)</div>)}</div>}
         <Btn onClick={results.length?dlAll:compress} disabled={!files.length||busy} className="w-full">{busy?<Spin/>:results.length?'⬇ Download All':'Compress'}</Btn>
       </div>
     </div>
@@ -300,13 +330,13 @@ function ImageToPDF({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">📄 Images → PDF</h1>
-        <Drop accept="image/jpeg,image/png" multiple icon="🖼️" label="Upload JPG or PNG images" onFiles={fs=>setFiles(p=>[...p,...fs])}/>
-        {files.length>0&&<div className="mt-3 space-y-1.5 mb-4">{files.map((f,i)=><div key={i} className="flex items-center gap-2 text-sm"><span className="text-white/70 flex-1 truncate">{f.name}</span><span className="text-white/30">{fmtSize(f.size)}</span><button onClick={()=>remove(i)} className="text-white/30 hover:text-red-400">×</button></div>)}</div>}
-        <StatusMsg status={status}/>
+        <h1 className="text-ink font-black text-2xl mb-6">Images → PDF</h1>
+        <Drop accept="image/jpeg,image/png" multiple label="Upload JPG or PNG images" onFiles={fs=>setFiles(p=>[...p,...fs])}/>
+        {files.length>0&&<div className="mt-3 space-y-1.5 mb-4">{files.map((f,i)=><div key={i} className="flex items-center gap-2 text-sm"><span className="text-muted flex-1 truncate">{f.name}</span><span className="text-muted">{fmtSize(f.size)}</span><button onClick={()=>remove(i)} className="text-muted hover:text-danger">×</button></div>)}</div>}
+        <StatusMsg status={status} busy={busy}/>
         <Btn onClick={convert} disabled={!files.length||busy} className="w-full mt-3">{busy?<Spin/>:`Create PDF (${files.length} image${files.length!==1?'s':''})`}</Btn>
       </div>
     </div>
@@ -342,20 +372,20 @@ function PageNumbers({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">🔢 Add Page Numbers</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<>
-          <Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p></Card>
+        <h1 className="text-ink font-black text-2xl mb-6">Add Page Numbers</h1>
+        {!file?<Drop accept=".pdf" label="Upload PDF" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<>
+          <Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p></Card>
           <Card className="mb-4 space-y-3">
-            <div><label className="text-white/50 text-xs uppercase tracking-widest block mb-1">Start number</label><input type="number" value={start} onChange={e=>setStart(parseInt(e.target.value)||1)} min={1} className="w-24 bg-white/[0.06] border border-white/10 rounded-lg px-3 py-1.5 text-white text-sm outline-none"/></div>
-            <div><label className="text-white/50 text-xs uppercase tracking-widest block mb-1">Position</label>
-              <div className="flex gap-2 flex-wrap">{Object.keys(positions).map(p=><button key={p} onClick={()=>setPos(p)} className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${pos===p?'bg-gradient-to-r from-cyan-500 to-purple-500 text-white':'bg-white/[0.07] text-white/60 hover:bg-white/[0.12]'}`}>{p.replace('-',' ')}</button>)}</div>
+            <div><label className="text-muted text-xs uppercase tracking-widest block mb-1">Start number</label><input type="number" value={start} onChange={e=>setStart(parseInt(e.target.value)||1)} min={1} className="w-24 bg-soft border border-line rounded-lg px-3 py-1.5 text-ink text-sm "/></div>
+            <div><label className="text-muted text-xs uppercase tracking-widest block mb-1">Position</label>
+              <div className="flex gap-2 flex-wrap">{Object.keys(positions).map(p=><button key={p} onClick={()=>setPos(p)} className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${pos===p?'bg-accent text-on-accent':'bg-soft text-muted hover:bg-soft'}`}>{p.replace('-',' ')}</button>)}</div>
             </div>
           </Card>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&<Btn onClick={add} disabled={busy} className="w-full mt-2">{busy?<Spin/>:'Add Numbers & Download'}</Btn>}
       </div>
     </div>
@@ -385,19 +415,19 @@ function Watermark({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">💧 Add Watermark</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<>
-          <Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p></Card>
+        <h1 className="text-ink font-black text-2xl mb-6">Add Watermark</h1>
+        {!file?<Drop accept=".pdf" label="Upload PDF" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<>
+          <Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p></Card>
           <Card className="mb-4 space-y-3">
-            <div><label className="text-white/50 text-xs uppercase tracking-widest block mb-1">Watermark text</label><input value={text} onChange={e=>setText(e.target.value)} className="w-full bg-white/[0.06] border border-white/10 rounded-lg px-3 py-2 text-white outline-none focus:border-cyan-500/50 text-sm"/></div>
-            <div><label className="text-white/50 text-xs uppercase tracking-widest block mb-1">Opacity: {Math.round(opacity*100)}%</label><input type="range" min={5} max={80} value={Math.round(opacity*100)} onChange={e=>setOpacity(e.target.value/100)} className="w-full accent-cyan-500"/></div>
-            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={diagonal} onChange={e=>setDiagonal(e.target.checked)} className="accent-cyan-500"/><span className="text-white/60 text-sm">Diagonal</span></label>
+            <div><label className="text-muted text-xs uppercase tracking-widest block mb-1">Watermark text</label><input value={text} onChange={e=>setText(e.target.value)} className="w-full bg-soft border border-line rounded-lg px-3 py-2 text-ink focus:border-accent text-sm"/></div>
+            <div><label className="text-muted text-xs uppercase tracking-widest block mb-1">Opacity: {Math.round(opacity*100)}%</label><input type="range" min={5} max={80} value={Math.round(opacity*100)} onChange={e=>setOpacity(e.target.value/100)} className="w-full accent-accent"/></div>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={diagonal} onChange={e=>setDiagonal(e.target.checked)} className="accent-accent"/><span className="text-muted text-sm">Diagonal</span></label>
           </Card>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&<Btn onClick={add} disabled={busy||!text.trim()} className="w-full mt-2">{busy?<Spin/>:'Add Watermark & Download'}</Btn>}
       </div>
     </div>
@@ -426,17 +456,17 @@ function CropPDF({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">✂️ Crop PDF</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF to crop" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<>
-          <Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p></Card>
-          <Card className="mb-4"><p className="text-white/50 text-xs uppercase tracking-widest mb-3">Crop margins (pt)</p>
-            <div className="grid grid-cols-2 gap-3">{['top','right','bottom','left'].map(k=><div key={k}><label className="text-white/40 text-xs capitalize block mb-1">{k}</label><input type="number" value={margins[k]} onChange={e=>setM(k,e.target.value)} min={0} className="w-full bg-white/[0.06] border border-white/10 rounded-lg px-3 py-1.5 text-white text-sm outline-none"/></div>)}</div>
+        <h1 className="text-ink font-black text-2xl mb-6">Crop PDF</h1>
+        {!file?<Drop accept=".pdf" label="Upload PDF to crop" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<>
+          <Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p></Card>
+          <Card className="mb-4"><p className="text-muted text-xs uppercase tracking-widest mb-3">Crop margins (pt)</p>
+            <div className="grid grid-cols-2 gap-3">{['top','right','bottom','left'].map(k=><div key={k}><label className="text-muted text-xs capitalize block mb-1">{k}</label><input type="number" value={margins[k]} onChange={e=>setM(k,e.target.value)} min={0} className="w-full bg-soft border border-line rounded-lg px-3 py-1.5 text-ink text-sm "/></div>)}</div>
           </Card>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&<Btn onClick={crop} disabled={busy} className="w-full mt-2">{busy?<Spin/>:'Crop & Download'}</Btn>}
       </div>
     </div>
@@ -460,15 +490,15 @@ function ProtectPDF({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">🔒 Password Protect</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF to protect" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<>
-          <Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p></Card>
-          <Card className="mb-4"><label className="text-white/50 text-xs uppercase tracking-widest block mb-2">Password</label><input type="password" value={pw} onChange={e=>setPw(e.target.value)} placeholder="Enter password…" className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/30 outline-none focus:border-cyan-500/50"/></Card>
+        <h1 className="text-ink font-black text-2xl mb-6">Password Protect</h1>
+        {!file?<Drop accept=".pdf" label="Upload PDF to protect" onFiles={([f])=>{setFile(f);setStatus('')}}/>:<>
+          <Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p></Card>
+          <Card className="mb-4"><label className="text-muted text-xs uppercase tracking-widest block mb-2">Password</label><input type="password" value={pw} onChange={e=>setPw(e.target.value)} placeholder="Enter password…" className="w-full bg-soft border border-line rounded-xl px-4 py-2.5 text-ink placeholder:text-muted focus:border-accent"/></Card>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&<Btn onClick={protect} disabled={busy||!pw} className="w-full mt-2">{busy?<Spin/>:'Protect & Download'}</Btn>}
       </div>
     </div>
@@ -514,23 +544,23 @@ function SignPDF({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">✍️ Sign PDF</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF to sign" onFiles={load}/>:<>
-          <Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p>
-            {totalPages>1&&<div className="mt-2 flex items-center gap-2"><span className="text-white/40 text-xs">Place on page:</span><input type="number" value={pageNum} onChange={e=>setPageNum(Math.min(totalPages,Math.max(1,parseInt(e.target.value)||1)))} min={1} max={totalPages} className="w-16 bg-white/[0.06] border border-white/10 rounded-lg px-2 py-1 text-white text-sm outline-none"/><span className="text-white/30 text-xs">of {totalPages}</span></div>}
+        <h1 className="text-ink font-black text-2xl mb-6">Sign PDF</h1>
+        {!file?<Drop accept=".pdf" label="Upload PDF to sign" onFiles={load}/>:<>
+          <Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p>
+            {totalPages>1&&<div className="mt-2 flex items-center gap-2"><span className="text-muted text-xs">Place on page:</span><input type="number" value={pageNum} onChange={e=>setPageNum(Math.min(totalPages,Math.max(1,parseInt(e.target.value)||1)))} min={1} max={totalPages} className="w-16 bg-soft border border-line rounded-lg px-2 py-1 text-ink text-sm "/><span className="text-muted text-xs">of {totalPages}</span></div>}
           </Card>
           <Card className="mb-4">
-            <p className="text-white/50 text-xs uppercase tracking-widest mb-2">Draw your signature</p>
-            <canvas ref={canvasRef} width={360} height={140} className="w-full rounded-xl border border-white/10 bg-white/[0.03] cursor-crosshair touch-none"
+            <p className="text-muted text-xs uppercase tracking-widest mb-2">Draw your signature</p>
+            <canvas ref={canvasRef} width={360} height={140} className="w-full rounded-xl border border-line bg-soft cursor-crosshair touch-none"
               onMouseDown={startDraw} onMouseMove={doDraw} onMouseUp={stopDraw} onMouseLeave={stopDraw}
               onTouchStart={startDraw} onTouchMove={doDraw} onTouchEnd={stopDraw}/>
-            <button onClick={clearSig} className="text-white/30 hover:text-white text-xs mt-2">Clear</button>
+            <button onClick={clearSig} className="text-muted hover:text-ink text-xs mt-2">Clear</button>
           </Card>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&<Btn onClick={sign} disabled={busy||!hasSig} className="w-full mt-2">{busy?<Spin/>:'Sign & Download'}</Btn>}
       </div>
     </div>
@@ -570,20 +600,20 @@ function FillForm({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">📝 Fill Form</h1>
-        {!file?<Drop accept=".pdf" icon="📄" label="Upload PDF with form fields" onFiles={load}/>:<>
-          <Card className="mb-4"><p className="text-white/70 text-sm truncate">{file.name}</p></Card>
+        <h1 className="text-ink font-black text-2xl mb-6">Fill Form</h1>
+        {!file?<Drop accept=".pdf" label="Upload PDF with form fields" onFiles={load}/>:<>
+          <Card className="mb-4"><p className="text-muted text-sm truncate">{file.name}</p></Card>
           {fields.length>0&&<Card className="mb-4 space-y-3 max-h-80 overflow-y-auto">
-            {fields.map(({name,type})=><div key={name}><label className="text-white/50 text-xs block mb-1 truncate">{name}</label>
-              {type.includes('CheckBox')?<select value={values[name]||''} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))} className="w-full bg-white/[0.06] border border-white/10 rounded-lg px-3 py-1.5 text-white text-sm outline-none"><option value="">—</option><option value="true">Checked</option><option value="false">Unchecked</option></select>
-              :<input value={values[name]||''} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))} placeholder={name} className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/20 outline-none focus:border-cyan-500/50 text-sm"/>}
+            {fields.map(({name,type})=><div key={name}><label className="text-muted text-xs block mb-1 truncate">{name}</label>
+              {type.includes('CheckBox')?<select value={values[name]||''} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))} className="w-full bg-soft border border-line rounded-lg px-3 py-1.5 text-ink text-sm "><option value="">—</option><option value="true">Checked</option><option value="false">Unchecked</option></select>
+              :<input value={values[name]||''} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))} placeholder={name} className="w-full bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm"/>}
             </div>)}
           </Card>}
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&fields.length>0&&<Btn onClick={fill} disabled={busy} className="w-full mt-2">{busy?<Spin/>:'Fill & Download'}</Btn>}
       </div>
     </div>
@@ -620,20 +650,20 @@ function ScanDocument({onBack}){
     setBusy(false)
   }
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={()=>{stopCam();onBack()}}/>
-        <h1 className="text-white font-black text-2xl mb-6">📱 Scan Document</h1>
+        <h1 className="text-ink font-black text-2xl mb-6">Scan Document</h1>
         {!streaming?<Btn onClick={startCam} className="w-full mb-4">📷 Start Camera</Btn>:<>
           <video ref={videoRef} className="w-full rounded-xl mb-3" playsInline muted/>
           <div className="flex gap-2 mb-4"><Btn onClick={capture} className="flex-1">📸 Capture</Btn><Btn v="secondary" onClick={stopCam} className="flex-1">Stop</Btn></div>
         </>}
         <canvas ref={canvasRef} className="hidden"/>
         {captures.length>0&&<>
-          <div className="grid grid-cols-3 gap-2 mb-4">{captures.map((c,i)=><div key={i} className="relative"><img src={c} className="w-full rounded-lg"/><button onClick={()=>setCaptures(cs=>cs.filter((_,j)=>j!==i))} className="absolute top-1 right-1 bg-red-500/80 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center">×</button></div>)}</div>
+          <div className="grid grid-cols-3 gap-2 mb-4">{captures.map((c,i)=><div key={i} className="relative"><img src={c} className="w-full rounded-lg"/><button onClick={()=>setCaptures(cs=>cs.filter((_,j)=>j!==i))} className="absolute top-1 right-1 bg-danger text-white rounded-full w-5 h-5 text-xs flex items-center justify-center">×</button></div>)}</div>
           <Btn onClick={createPDF} disabled={busy} className="w-full mb-2">{busy?<Spin/>:`Create PDF (${captures.length} page${captures.length!==1?'s':''})`}</Btn>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
       </div>
     </div>
   )
@@ -661,20 +691,20 @@ function HeicToJpg({onBack}){
   const dl=r=>dlBlob(r.blob,r.name)
   const dlAll=()=>results.filter(r=>!r.error).forEach((r,i)=>setTimeout(()=>dl(r),i*200))
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-6">🍎 HEIC → JPG</h1>
-        <p className="text-white/40 text-xs mb-4">Converts iPhone HEIC photos to standard JPG format.</p>
-        <Drop accept=".heic,.heif,image/heic,image/heif" multiple icon="📷" label="Upload HEIC / HEIF photos" onFiles={fs=>setFiles(p=>[...p,...fs])}/>
-        {files.length>0&&<div className="mt-3 space-y-1 mb-4">{files.map((f,i)=><div key={i} className="flex items-center gap-2 text-sm"><span className="text-white/70 flex-1 truncate">{f.name}</span><span className="text-white/30">{fmtSize(f.size)}</span><button onClick={()=>setFiles(f=>f.filter((_,j)=>j!==i))} className="text-white/30 hover:text-red-400">×</button></div>)}</div>}
+        <h1 className="text-ink font-black text-2xl mb-6">HEIC → JPG</h1>
+        <p className="text-muted text-xs mb-4">Converts iPhone HEIC photos to standard JPG format.</p>
+        <Drop accept=".heic,.heif,image/heic,image/heif" multiple label="Upload HEIC / HEIF photos" onFiles={fs=>setFiles(p=>[...p,...fs])}/>
+        {files.length>0&&<div className="mt-3 space-y-1 mb-4">{files.map((f,i)=><div key={i} className="flex items-center gap-2 text-sm"><span className="text-muted flex-1 truncate">{f.name}</span><span className="text-muted">{fmtSize(f.size)}</span><button onClick={()=>setFiles(f=>f.filter((_,j)=>j!==i))} className="text-muted hover:text-danger">×</button></div>)}</div>}
         {results.length>0&&<div className="mb-3 space-y-1">{results.map((r,i)=>(
-          <div key={i} className={`flex items-center gap-2 text-xs p-2 rounded-lg ${r.error?'bg-red-500/10 text-red-400':'bg-emerald-500/10 text-emerald-400'}`}>
+          <div key={i} className={`flex items-center gap-2 text-xs p-2 rounded-lg ${r.error?'bg-danger/10 text-danger':'bg-success/10 text-success'}`}>
             <span className="flex-1 truncate">{r.name}</span>
             {r.error?<span>Error: {r.error}</span>:<><span>{fmtSize(r.comp)}</span><button onClick={()=>dl(r)} className="underline">Save</button></>}
           </div>
         ))}</div>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {files.length>0&&!results.length&&<Btn onClick={convert} disabled={busy} className="w-full mt-3">{busy?<Spin/>:`Convert ${files.length} file(s)`}</Btn>}
         {results.length>0&&<Btn onClick={dlAll} className="w-full mt-3">⬇ Download All JPGs</Btn>}
       </div>
@@ -702,23 +732,23 @@ function RemoveBg({onBack}){
   }
   const dl=()=>{if(resultBlob)dlBlob(resultBlob,file.name.replace(/\.[^.]+$/,'-nobg.png'))}
   return(
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-2">✂️ Remove Background</h1>
-        <p className="text-white/40 text-xs mb-4">AI-powered, runs entirely in your browser. Outputs transparent PNG.</p>
-        {!file?<Drop accept="image/*" icon="🖼️" label="Upload image (JPG, PNG, WebP…)" onFiles={load}/>:<>
+        <h1 className="text-ink font-black text-2xl mb-2">Remove Background</h1>
+        <p className="text-muted text-xs mb-4">AI-powered, runs entirely in your browser. Outputs transparent PNG.</p>
+        {!file?<Drop accept="image/*" label="Upload image (JPG, PNG, WebP…)" onFiles={load}/>:<>
           <div className="grid grid-cols-2 gap-3 mb-4">
-            <div><p className="text-white/30 text-xs mb-1 text-center">Original</p><img src={preview} className="w-full rounded-xl border border-white/10"/></div>
-            <div><p className="text-white/30 text-xs mb-1 text-center">Result</p>
+            <div><p className="text-muted text-xs mb-1 text-center">Original</p><img src={preview} className="w-full rounded-xl border border-line"/></div>
+            <div><p className="text-muted text-xs mb-1 text-center">Result</p>
               {resultBlob
-                ?<img src={URL.createObjectURL(resultBlob)} className="w-full rounded-xl border border-white/10" style={{background:'repeating-conic-gradient(#aaa 0% 25%,#eee 0% 50%) 0 0/16px 16px'}}/>
-                :<div className="w-full rounded-xl border border-white/10 bg-white/[0.03] aspect-square flex items-center justify-center text-white/20 text-sm">Preview</div>}
+                ?<img src={URL.createObjectURL(resultBlob)} className="w-full rounded-xl border border-line" style={{background:'repeating-conic-gradient(#aaa 0% 25%,#eee 0% 50%) 0 0/16px 16px'}}/>
+                :<div className="w-full rounded-xl border border-line bg-soft aspect-square flex items-center justify-center text-muted text-sm">Preview</div>}
             </div>
           </div>
           <Btn v="secondary" onClick={()=>{setFile(null);setPreview(null);setResultBlob(null);setStatus('')}} className="w-full mb-2" size="sm">Choose Different Image</Btn>
         </>}
-        <StatusMsg status={status}/>
+        <StatusMsg status={status} busy={busy}/>
         {file&&!resultBlob&&<Btn onClick={process} disabled={busy} className="w-full mt-3">{busy?<Spin/>:'Remove Background'}</Btn>}
         {resultBlob&&<Btn onClick={dl} v="success" className="w-full mt-3">⬇ Download PNG</Btn>}
       </div>
@@ -746,11 +776,17 @@ function PDFEditor({onBack}){
 
   const load=async([f])=>{
     setBusy(true);setStatus('Loading…')
-    const ab=await readAB(f)
-    const lib=await getPDFJS()
-    const doc=await lib.getDocument({data:new Uint8Array(ab)}).promise
-    annotRef.current={}
-    setPdfjsDoc(doc);setPageCount(doc.numPages);setFile(f);setCurPage(1);setStatus('');setBusy(false)
+    try {
+      const ab=await readAB(f)
+      const lib=await getPDFJS()
+      const doc=await lib.getDocument({data:new Uint8Array(ab)}).promise
+      annotRef.current={}
+      setPdfjsDoc(doc);setPageCount(doc.numPages);setFile(f);setCurPage(1);setStatus('')
+    } catch (error) {
+      setStatus('Could not open PDF: '+error.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   useEffect(()=>{
@@ -839,116 +875,133 @@ function PDFEditor({onBack}){
   }
 
   const COLORS=['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#a855f7','#000000','#ffffff']
-  const TOOL_LIST=[{id:'pen',icon:'✏️',label:'Pen'},{id:'highlight',icon:'🖊️',label:'Highlight'},{id:'eraser',icon:'⚪',label:'Eraser'},{id:'text',icon:'T',label:'Text'}]
+  const TOOL_LIST=[['pen','Pen'],['highlight','Highlight'],['eraser','Eraser'],['text','Text']]
 
-  return(
-    <div className="min-h-screen flex flex-col items-center py-6 px-4"><Bg/>
-      <div className="w-full max-w-2xl">
+  return (
+    <main className="min-h-screen px-4 py-8">
+      <div className={`mx-auto w-full ${file ? 'max-w-5xl' : 'max-w-2xl'}`}>
         <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-2xl mb-4">📝 PDF Editor</h1>
-        {!file?(
-          <><Drop accept=".pdf" icon="📄" label="Upload PDF to edit" onFiles={load}/><StatusMsg status={status}/>{busy&&<div className="text-center mt-3"><Spin/></div>}</>
-        ):(
+        <h1 className="mb-4 text-3xl font-bold tracking-tight">PDF Editor</h1>
+        {!file ? (
           <>
-            {/* Toolbar */}
-            <div className="flex flex-wrap items-center gap-2 mb-3 p-3 rounded-2xl border border-white/[0.06] bg-white/[0.04] backdrop-blur-xl">
-              <div className="flex gap-1">
-                {TOOL_LIST.map(t=>(
-                  <button key={t.id} onClick={()=>setTool(t.id)} title={t.label}
-                    className={`w-9 h-9 rounded-lg text-sm font-bold transition-all ${tool===t.id?'bg-gradient-to-r from-cyan-500 to-purple-500 text-white':'bg-white/[0.07] text-white/60 hover:bg-white/[0.14]'}`}>
-                    {t.icon}
+            <Drop accept=".pdf" label="Upload PDF to edit" onFiles={load} disabled={busy}/>
+            <StatusMsg status={status} busy={busy}/>
+          </>
+        ) : (
+          <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
+            <aside className="tool-panel">
+              <p className="mb-4 break-all text-sm font-semibold">{file.name}</p>
+              <h2 className="mb-2 text-sm font-bold">Annotate</h2>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Annotation tool">
+                {TOOL_LIST.map(([id,label])=>(
+                  <button key={id} type="button" onClick={()=>setTool(id)} aria-pressed={tool===id}
+                    className={`tool-button px-2 text-sm ${tool===id?'tool-button--primary':'tool-button--secondary'}`}>
+                    {label}
                   </button>
                 ))}
               </div>
-              <div className="w-px h-6 bg-white/10"/>
-              <div className="flex gap-1.5 flex-wrap">
+              <div className="flex flex-wrap gap-2 py-4" role="group" aria-label="Annotation color">
                 {COLORS.map(c=>(
-                  <button key={c} onClick={()=>setColor(c)}
-                    className={`w-6 h-6 rounded-full transition-all ${color===c?'ring-2 ring-white scale-110':''}`}
-                    style={{background:c,border:c==='#ffffff'?'1px solid rgba(255,255,255,0.3)':'none'}}/>
+                  <button key={c} type="button" onClick={()=>setColor(c)} aria-label={c} aria-pressed={color===c}
+                    className={`h-7 w-7 rounded-full border border-line ${color===c?'ring-2 ring-accent ring-offset-2':''}`}
+                    style={{background:c}}/>
                 ))}
               </div>
-              <div className="w-px h-6 bg-white/10"/>
-              <div className="flex items-center gap-1.5">
-                <span className="text-white/30 text-xs">Size</span>
-                <input type="range" min={1} max={12} value={sw} onChange={e=>setSw(+e.target.value)} className="w-20 accent-cyan-500"/>
+              <label className="flex items-center gap-2 text-sm text-muted">
+                Size <input type="range" min={1} max={12} value={sw} onChange={e=>setSw(+e.target.value)} className="min-w-0 flex-1 accent-accent"/>
+              </label>
+              <button type="button" onClick={clearPage} className="tool-button tool-button--ghost mt-2 text-sm">Clear page</button>
+              <StatusMsg status={status} busy={busy}/>
+              <div className="mt-3 grid gap-2">
+                <Btn onClick={savePDF} disabled={busy}>{busy?<Spin/>:'Save & Download'}</Btn>
+                <Btn v="secondary" disabled={busy} onClick={()=>{setFile(null);setPdfjsDoc(null);setStatus('');annotRef.current={}}} size="sm">New file</Btn>
               </div>
-              <div className="flex-1"/>
-              <button onClick={clearPage} className="text-white/30 hover:text-red-400 text-xs transition-colors">Clear page</button>
-            </div>
-
-            {/* Page nav */}
-            {pageCount>1&&(
-              <div className="flex items-center justify-center gap-3 mb-3">
-                <button onClick={()=>curPage>1&&goPage(curPage-1)} disabled={curPage===1} className="text-white/40 hover:text-white disabled:opacity-20 text-xl px-2">‹</button>
-                <span className="text-white/50 text-sm">Page {curPage} / {pageCount}</span>
-                <button onClick={()=>curPage<pageCount&&goPage(curPage+1)} disabled={curPage===pageCount} className="text-white/40 hover:text-white disabled:opacity-20 text-xl px-2">›</button>
+            </aside>
+            <section aria-label="PDF preview" className="min-w-0 rounded-2xl border border-line bg-soft p-3 sm:p-4">
+              <div className="mb-2 flex items-center justify-center gap-3 text-sm text-muted">
+                {pageCount>1&&<button type="button" aria-label="Previous page" onClick={()=>goPage(curPage-1)} disabled={curPage===1} className="tool-button tool-button--secondary px-3">‹</button>}
+                <span>Page {curPage} of {pageCount}</span>
+                {pageCount>1&&<button type="button" aria-label="Next page" onClick={()=>goPage(curPage+1)} disabled={curPage===pageCount} className="tool-button tool-button--secondary px-3">›</button>}
               </div>
-            )}
-
-            {/* Canvas */}
-            <div className="relative rounded-xl overflow-hidden border border-white/10 mb-4 bg-white" style={{touchAction:'none'}}>
-              <canvas ref={bgRef} className="w-full block"/>
-              <canvas ref={fgRef} className="absolute inset-0 w-full h-full"
-                style={{cursor:tool==='eraser'?'cell':tool==='text'?'text':'crosshair'}}
-                onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={onUp}
-                onTouchStart={onDown} onTouchMove={onMove} onTouchEnd={onUp}/>
-            </div>
-
-            <StatusMsg status={status}/>
-            <div className="flex gap-2 mt-3">
-              <Btn v="secondary" onClick={()=>{setFile(null);setPdfjsDoc(null);annotRef.current={}}} className="flex-1" size="sm">← New File</Btn>
-              <Btn onClick={savePDF} disabled={busy} className="flex-1">{busy?<Spin/>:'💾 Save & Download'}</Btn>
-            </div>
-          </>
+              <div className="relative touch-none overflow-hidden border border-line bg-white">
+                <canvas ref={bgRef} className="block w-full"/>
+                <canvas ref={fgRef} className="absolute inset-0 h-full w-full"
+                  style={{cursor:tool==='eraser'?'cell':tool==='text'?'text':'crosshair'}}
+                  onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={onUp}
+                  onTouchStart={onDown} onTouchMove={onMove} onTouchEnd={onUp}/>
+              </div>
+            </section>
+          </div>
         )}
       </div>
-    </div>
+    </main>
   )
 }
 
 // ─── PDF Tools Hub ────────────────────────────────────────────────────────────
-const TOOLS = [
-  { id:'merge',         icon:'📎', label:'Merge PDFs',       sub:'Combine multiple files',   comp:MergePDF },
-  { id:'split',         icon:'✂️', label:'Split PDF',        sub:'Extract pages',            comp:SplitPDF },
-  { id:'organize',      icon:'🗂️', label:'Organize Pages',   sub:'Reorder or delete pages',  comp:OrganizePDF },
-  { id:'compress',      icon:'🗜️', label:'Compress PDF',     sub:'Reduce file size',         comp:CompressPDF },
-  { id:'pdf-to-image',  icon:'🖼️', label:'PDF → Images',    sub:'Export pages as JPG',      comp:PDFToImage },
-  { id:'image-compress',icon:'📷', label:'Compress Images',  sub:'Reduce image size',        comp:ImageCompress },
-  { id:'image-to-pdf',  icon:'📄', label:'Images → PDF',    sub:'Create PDF from images',   comp:ImageToPDF },
-  { id:'page-number',   icon:'🔢', label:'Page Numbers',     sub:'Add page numbers',         comp:PageNumbers },
-  { id:'watermark',     icon:'💧', label:'Watermark',        sub:'Add text watermark',       comp:Watermark },
-  { id:'crop',          icon:'⬛', label:'Crop PDF',         sub:'Trim page margins',        comp:CropPDF },
-  { id:'protect',       icon:'🔒', label:'Password Protect', sub:'Encrypt with password',    comp:ProtectPDF },
-  { id:'sign',          icon:'✍️', label:'Sign PDF',         sub:'Draw & embed signature',   comp:SignPDF },
-  { id:'form',          icon:'📝', label:'Fill Form',        sub:'Fill PDF form fields',     comp:FillForm },
-  { id:'scan',          icon:'📱', label:'Scan Document',    sub:'Camera to PDF',            comp:ScanDocument },
-  { id:'heic-to-jpg',  icon:'🍎', label:'HEIC → JPG',       sub:'Convert iPhone photos',    comp:HeicToJpg },
-  { id:'remove-bg',    icon:'✂️', label:'Remove Background', sub:'AI transparent PNG',       comp:RemoveBg },
-  { id:'pdf-editor',   icon:'📝', label:'PDF Editor',        sub:'Draw, highlight & annotate', comp:PDFEditor },
+const toolGroups = [
+  {
+    name: 'Arrange & reduce',
+    tools: [
+      ['merge', 'Merge PDFs', 'Combine files in order', MergePDF],
+      ['split', 'Split PDF', 'Extract a range of pages', SplitPDF],
+      ['organize', 'Organize Pages', 'Reorder or delete pages', OrganizePDF],
+      ['compress', 'Compress PDF', 'Reduce file size', CompressPDF],
+      ['crop', 'Crop PDF', 'Trim page margins', CropPDF],
+    ],
+  },
+  {
+    name: 'Edit & sign',
+    tools: [
+      ['pdf-editor', 'PDF Editor', 'Draw, highlight and annotate', PDFEditor],
+      ['page-number', 'Page Numbers', 'Add page numbers', PageNumbers],
+      ['watermark', 'Watermark', 'Add a text watermark', Watermark],
+      ['protect', 'Password Protect', 'Save with a password', ProtectPDF],
+      ['sign', 'Sign PDF', 'Draw and add a signature', SignPDF],
+      ['form', 'Fill Form', 'Fill in PDF form fields', FillForm],
+    ],
+  },
+  {
+    name: 'Convert & capture',
+    tools: [
+      ['pdf-to-image', 'PDF to Images', 'Export pages as JPG', PDFToImage],
+      ['image-to-pdf', 'Images to PDF', 'Create a PDF from images', ImageToPDF],
+      ['image-compress', 'Compress Images', 'Reduce image size', ImageCompress],
+      ['scan', 'Scan Document', 'Capture pages with your camera', ScanDocument],
+      ['heic-to-jpg', 'HEIC to JPG', 'Convert iPhone photos', HeicToJpg],
+      ['remove-bg', 'Remove Background', 'Save as a transparent PNG', RemoveBg],
+    ],
+  },
 ]
 
 export default function PDFToolsScreen({ onBack }) {
-  const [tool, setTool] = useState(null)
-  const ActiveTool = tool ? TOOLS.find(t=>t.id===tool)?.comp : null
-  if (ActiveTool) return <ActiveTool onBack={()=>setTool(null)}/>
+  const [activeTool, setActiveTool] = useState(null)
+  if (activeTool) {
+    const ActiveTool = activeTool
+    return <ActiveTool onBack={() => setActiveTool(null)} />
+  }
+
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><Bg/>
-      <div className="w-full max-w-2xl">
-        <Back onBack={onBack}/>
-        <h1 className="text-white font-black text-3xl text-center mb-1">🗂️ PDF Tools</h1>
-        <p className="text-white/40 text-sm text-center mb-8">All tools run in your browser — files never leave your device</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {TOOLS.map(t=>(
-            <button key={t.id} onClick={()=>setTool(t.id)}
-              className="group flex flex-col items-start gap-1.5 p-4 rounded-2xl border border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/[0.12] transition-all text-left">
-              <span className="text-3xl">{t.icon}</span>
-              <span className="text-white font-semibold text-sm">{t.label}</span>
-              <span className="text-white/40 text-xs">{t.sub}</span>
-            </button>
-          ))}
-        </div>
+    <main className="mx-auto min-h-screen max-w-5xl px-5 py-8 sm:px-10">
+      <Back onBack={onBack} />
+      <h1 className="mb-2 text-4xl font-bold tracking-tight sm:text-5xl">PDF &amp; image tools</h1>
+      <p className="mb-8 text-base text-muted">Choose a tool to work with files in your browser.</p>
+      <div className="grid items-start gap-8 md:grid-cols-3">
+        {toolGroups.map(({ name, tools }) => (
+          <section key={name}>
+            <h2 className="border-b-2 border-ink pb-2 text-lg font-bold">{name}</h2>
+            {tools.map(([id, label, detail, Tool]) => (
+              <button key={id} type="button" className="tool-index-row" onClick={() => setActiveTool(() => Tool)}>
+                <span>
+                  <span className="block font-bold">{label}</span>
+                  <span className="block text-sm text-muted">{detail}</span>
+                </span>
+                <span aria-hidden="true" className="shrink-0 text-accent">↗</span>
+              </button>
+            ))}
+          </section>
+        ))}
       </div>
-    </div>
+    </main>
   )
 }

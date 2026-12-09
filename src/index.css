@@ -3,13 +3,148 @@
 @tailwind utilities;
 
 @layer base {
-  html { scroll-behavior: smooth; }
-  body { @apply bg-slate-950 text-white antialiased; }
-  * { box-sizing: border-box; }
+  :root {
+    color-scheme: light;
+    --canvas: 250 247 253;
+    --surface: 255 254 250;
+    --ink: 39 25 48;
+    --muted: 94 79 106;
+    --line: 216 203 228;
+    --soft: 239 231 248;
+    --accent: 91 49 155;
+    --on-accent: 255 255 255;
+    --highlight: 255 216 107;
+    --danger: 157 42 60;
+    --success: 24 105 73;
+    --warning: 129 75 11;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 3px;
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  textarea,
+  select {
+    font-size: 1rem;
+  }
+
+  ::selection {
+    @apply bg-highlight text-slate-950;
+  }
 }
 
-@layer utilities {
-  .glow-cyan { box-shadow: 0 0 20px rgba(6, 182, 212, 0.4), 0 0 60px rgba(6, 182, 212, 0.1); }
-  .glow-purple { box-shadow: 0 0 20px rgba(139, 92, 246, 0.4), 0 0 60px rgba(139, 92, 246, 0.1); }
-  .text-glow-cyan { text-shadow: 0 0 20px rgba(6, 182, 212, 0.6); }
+@layer components {
+  .app-stage {
+    color-scheme: dark;
+    --canvas: 36 23 48;
+    --surface: 53 35 68;
+    --ink: 255 249 237;
+    --muted: 215 198 227;
+    --line: 106 84 124;
+    --soft: 65 46 83;
+    --accent: 255 216 107;
+    --on-accent: 39 25 48;
+    --danger: 255 158 171;
+    --success: 155 231 190;
+    --warning: 255 210 133;
+    @apply bg-canvas text-ink;
+  }
+
+  .tool-panel {
+    @apply rounded-2xl border border-line bg-surface p-4 sm:p-5;
+  }
+
+  .tool-button {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-transparent font-semibold
+      transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .tool-button--primary {
+    @apply bg-accent text-on-accent hover:bg-accent/90;
+  }
+
+  .tool-button--secondary {
+    @apply border-line bg-surface text-ink hover:bg-soft;
+  }
+
+  .tool-button--danger {
+    @apply border-danger/25 bg-danger/10 text-danger hover:bg-danger/20;
+  }
+
+  .tool-button--success {
+    @apply border-success/25 bg-success/10 text-success hover:bg-success/20;
+  }
+
+  .tool-button--ghost {
+    @apply text-muted hover:bg-soft hover:text-ink;
+  }
+
+  .tool-back {
+    @apply mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent hover:underline;
+  }
+
+  .tool-spinner {
+    @apply inline-block h-5 w-5 animate-spin rounded-full border-2 border-transparent border-t-current;
+  }
+
+  .tool-input {
+    @apply w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink placeholder:text-muted;
+  }
+
+  .tool-input:focus-visible {
+    outline-offset: 1px;
+  }
+
+  .tool-index-row {
+    @apply flex min-h-14 w-full items-center justify-between gap-4 border-b border-line px-2 py-2 text-left hover:bg-soft;
+  }
+
+  .tool-index-row > svg {
+    @apply shrink-0 text-accent;
+  }
+
+  .tool-drop {
+    @apply flex min-h-52 w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed
+      border-accent/40 bg-soft p-5 text-center transition-colors hover:border-accent hover:bg-accent/10
+      disabled:cursor-wait disabled:opacity-60;
+  }
+
+  .brand-mark {
+    @apply inline-grid h-9 w-9 place-items-center rounded-t-xl rounded-br-xl bg-accent text-xl font-bold text-on-accent;
+  }
+
+  .home-start {
+    @apply grid items-center gap-6 py-8 md:grid-cols-[1.12fr_1fr] md:gap-12 md:py-12;
+  }
+
+  .home-title {
+    @apply text-balance font-bold leading-[.9] tracking-tight;
+    font-size: clamp(3.5rem, 8.8vw, 7rem);
+  }
+
+  .join-ticket {
+    @apply relative rounded-3xl border border-ink/15 bg-highlight p-5 text-ink sm:p-7;
+  }
+
+  .join-ticket .tool-input {
+    @apply border-ink/30;
+  }
+
+  .stage-invite {
+    @apply rounded-2xl border border-line bg-surface p-5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

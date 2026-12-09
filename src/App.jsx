@@ -61,74 +61,38 @@ const QUESTIONS = [
 const WHEEL_COLORS = ['#06b6d4','#8b5cf6','#10b981','#f59e0b','#ec4899','#6366f1','#ef4444','#14b8a6','#f97316','#a855f7']
 
 // ─── Shared UI ────────────────────────────────────────────────────────────────
-function AnimatedBg() {
-  return (
-    <div className="fixed inset-0 -z-10 overflow-hidden">
-      <div className="absolute inset-0 bg-[#0a0f1e]" />
-      <div className="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl animate-pulse" />
-      <div className="absolute top-1/3 -right-32 w-80 h-80 rounded-full bg-purple-500/10 blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
-      <div className="absolute -bottom-20 left-1/3 w-72 h-72 rounded-full bg-indigo-500/8 blur-3xl animate-pulse" style={{ animationDelay: '2s' }} />
-    </div>
-  )
+function Panel({ children, className = '', ...rest }) {
+  return <div {...rest} className={`tool-panel ${className}`}>{children}</div>
 }
 
-function GlassCard({ children, className = '', ...rest }) {
-  return (
-    <div {...rest} className={`rounded-2xl border border-white/[0.06] bg-white/[0.04] backdrop-blur-xl p-5 ${className}`}>
-      {children}
-    </div>
-  )
-}
-
-function GlowButton({ children, onClick, variant = 'primary', className = '', disabled = false, size = 'md' }) {
-  const base = 'font-semibold rounded-xl transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed'
+function Button({ children, onClick, variant = 'primary', className = '', disabled = false, size = 'md', ...rest }) {
   const sizes = { sm: 'px-3 py-1.5 text-sm', md: 'px-5 py-2.5 text-base', lg: 'px-6 py-3 text-lg' }
-  const variants = {
-    primary: 'bg-gradient-to-r from-cyan-500 to-purple-500 text-white shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/40 hover:scale-105',
-    secondary: 'bg-white/[0.08] text-white border border-white/10 hover:bg-white/[0.14]',
-    danger: 'bg-gradient-to-r from-red-500 to-pink-500 text-white shadow-lg shadow-red-500/20 hover:scale-105',
-    success: 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/20 hover:scale-105',
-    ghost: 'text-white/60 hover:text-white hover:bg-white/[0.06]',
-  }
+
   return (
-    <button onClick={onClick} disabled={disabled} className={`${base} ${sizes[size]} ${variants[variant]} ${className}`}>
+    <button type="button" {...rest} onClick={onClick} disabled={disabled}
+      className={`tool-button tool-button--${variant} ${sizes[size]} ${className}`}>
       {children}
     </button>
   )
 }
 
-function Logo({ size = 'md' }) {
-  const s = { sm: 'text-2xl', md: 'text-4xl', lg: 'text-5xl' }
-  return (
-    <div className="flex flex-col items-center gap-1.5">
-      <div className={`font-black tracking-tight ${s[size]}`}>
-        <span className="text-white">AI Ascend </span>
-        <span className="bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">Event Helper</span>
-      </div>
-      <div className="h-0.5 w-16 bg-gradient-to-r from-cyan-400 to-purple-400 rounded-full" />
-    </div>
-  )
+function ToolHeading({ children }) {
+  return <h1 className="mb-6 text-3xl font-bold tracking-tight sm:text-4xl">{children}</h1>
 }
 
 function Spinner() {
-  return <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin inline-block" />
+  return <span role="status" aria-label="Loading" className="tool-spinner" />
 }
 
 function BackBtn({ onBack }) {
-  return (
-    <button onClick={onBack} className="flex items-center gap-1.5 text-white/50 hover:text-white text-sm mb-4 transition-colors">
-      ← Back
-    </button>
-  )
+  return <button type="button" onClick={onBack} className="tool-back">← Back</button>
 }
 
 function CodeDisplay({ code }) {
   return (
     <div className="text-center">
-      <p className="text-white/50 text-xs uppercase tracking-widest mb-1">Room Code</p>
-      <div className="text-5xl font-black tracking-[0.3em] bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">
-        {code}
-      </div>
+      <p className="mb-1 text-sm font-semibold text-muted">Room code</p>
+      <div className="font-mono text-4xl font-bold tracking-widest text-accent sm:text-5xl">{code}</div>
     </div>
   )
 }
@@ -154,77 +118,89 @@ function EmojiParticles({ emojis = ['🎉','⭐','🎊','✨'] }) {
   )
 }
 
-// ─── WelcomeScreen ────────────────────────────────────────────────────────────
+const liveTools = [
+  ['host', 'Group Randomizer', 'Make teams from a shared room'],
+  ['qna', 'Live Q&A', 'Collect questions and put them on screen'],
+  ['poll', 'Live Poll', 'Ask a question and see the votes'],
+  ['scoreboard', 'Team Scoreboard', 'Keep score for multiple teams'],
+]
+
+const activityTools = [
+  ['timer', 'Countdown Timer', 'Show the time remaining'],
+  ['lucky-draw', 'Lucky Draw', 'Draw names for prizes'],
+  ['spin-wheel', 'Spin the Wheel', 'Pick from your own list'],
+  ['icebreaker', 'Icebreaker', 'Start a conversation'],
+  ['seating', 'Seating Planner', 'Assign people to tables'],
+  ['qr-generator', 'QR Generator', 'Turn a link into a QR code'],
+]
+
+function ToolIndex({ id, title, tools, onSelect }) {
+  return (
+    <section id={id} className="scroll-mt-5">
+      <h2 className="border-b-2 border-ink pb-2 text-xl font-bold tracking-tight">{title}</h2>
+      {tools.map(([tool, name, detail]) => (
+        <button type="button" className="tool-index-row" key={tool} onClick={() => onSelect(tool)}>
+          <span>
+            <span className="block font-bold">{name}</span>
+            <span className="block text-sm text-muted">{detail}</span>
+          </span>
+          <span className="shrink-0 text-accent" aria-hidden="true">↗</span>
+        </button>
+      ))}
+    </section>
+  )
+}
+
 function WelcomeScreen({ onSelect }) {
-  const groups = [
-    {
-      label: '🌐 Real-time',
-      desc: 'Multi-device — everyone joins on their phone',
-      cards: [
-        { id: 'host',        icon: '🎯', label: 'Group Randomizer', sub: 'Host a session',     color: 'from-cyan-500 to-blue-600' },
-        { id: 'participant', icon: '👥', label: 'Group Randomizer', sub: 'Join as participant', color: 'from-blue-500 to-indigo-600' },
-        { id: 'poll',        icon: '🗳️', label: 'Live Poll',        sub: 'Real-time voting',    color: 'from-violet-500 to-purple-600' },
-        { id: 'qna',         icon: '💬', label: 'Live Q&A',         sub: 'Guest questions on screen', color: 'from-teal-500 to-cyan-600' },
-        { id: 'scoreboard',  icon: '🏆', label: 'Team Scoreboard',  sub: 'Live leaderboard',    color: 'from-amber-500 to-orange-600' },
-      ]
-    },
-    {
-      label: '🎪 Event Activities',
-      desc: 'Fun tools for on-stage or group sessions',
-      cards: [
-        { id: 'lucky-draw',  icon: '🎰', label: 'Lucky Draw',       sub: 'Prize raffle',        color: 'from-pink-500 to-rose-600' },
-        { id: 'spin-wheel',  icon: '🎡', label: 'Spin the Wheel',   sub: 'Random selection',    color: 'from-fuchsia-500 to-pink-600' },
-        { id: 'icebreaker',  icon: '🧊', label: 'Icebreaker',       sub: 'Random questions',    color: 'from-sky-500 to-cyan-600' },
-      ]
-    },
-    {
-      label: '🛠️ Organiser Tools',
-      desc: 'Preparation and presentation tools',
-      cards: [
-        { id: 'timer',       icon: '⏱️', label: 'Countdown Timer',  sub: 'Projector-ready',     color: 'from-emerald-500 to-teal-600' },
-        { id: 'seating',     icon: '🪑', label: 'Seating Planner',  sub: 'Table assignments',   color: 'from-lime-500 to-green-600' },
-        { id: 'qr-generator',icon: '🔗', label: 'QR Generator',     sub: 'Instant QR codes',    color: 'from-slate-500 to-gray-600' },
-      ]
-    },
-    {
-      label: '📄 PDF Tools',
-      desc: 'Edit, convert and manage PDFs — all in-browser',
-      cards: [
-        { id: 'pdf-tools', icon: '📄', label: 'PDF Tools', sub: '17 tools in one place', color: 'from-orange-500 to-red-600' },
-      ]
-    },
-  ]
+  const [joinTool, setJoinTool] = useState('participant')
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-start py-10 px-4">
-      <AnimatedBg />
-      <Logo size="lg" />
-      <p className="text-white/40 text-sm mt-3 mb-8">Your all-in-one event toolkit</p>
-      <div className="w-full max-w-2xl space-y-6">
-        {groups.map(g => (
-          <div key={g.label}>
-            <div className="mb-3">
-              <p className="text-white font-bold text-sm">{g.label}</p>
-              <p className="text-white/30 text-xs">{g.desc}</p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {g.cards.map(c => (
-                <button key={c.id} onClick={() => onSelect(c.id)}
-                  className="group flex items-center gap-4 p-4 rounded-2xl border border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/[0.12] transition-all duration-200 text-left">
-                  <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${c.color} flex items-center justify-center text-xl flex-shrink-0 shadow-lg`}>
-                    {c.icon}
-                  </div>
-                  <div>
-                    <div className="text-white font-semibold text-sm">{c.label}</div>
-                    <div className="text-white/40 text-xs">{c.sub}</div>
-                  </div>
-                  <div className="ml-auto text-white/20 group-hover:text-white/50 transition-colors text-lg">›</div>
-                </button>
-              ))}
-            </div>
+    <div className="min-h-screen">
+      <header className="border-b border-line">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4 sm:px-10">
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className="brand-mark">A</span>
+            <span className="text-lg font-bold tracking-tight">AI Ascend</span>
           </div>
-        ))}
-      </div>
+          <nav aria-label="Tools" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold sm:gap-x-6">
+            <a href="#live" className="py-2 hover:underline">Live sessions</a>
+            <a href="#activities" className="py-2 hover:underline">Activities</a>
+            <button type="button" onClick={() => onSelect('pdf-tools')} className="py-2 hover:underline">PDF tools</button>
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-5 pb-12 sm:px-10">
+        <div className="home-start">
+          <section>
+            <h1 className="home-title">Event<br className="hidden sm:block" /> Helper<span aria-hidden="true" className="text-accent">.</span></h1>
+            <p className="mt-4 max-w-xs text-lg leading-snug text-muted">Run Q&amp;A, polls and group activities from your browser.</p>
+            <Button onClick={() => onSelect('qna')} className="mt-5">Open Live Q&amp;A <span aria-hidden="true">↗</span></Button>
+          </section>
+
+          <form className="join-ticket" onSubmit={event => { event.preventDefault(); onSelect(joinTool) }}>
+            <h2 className="text-2xl font-bold tracking-tight">Join a session</h2>
+            <label htmlFor="join-tool" className="mt-3 block text-sm font-semibold">Activity</label>
+            <select id="join-tool" className="tool-input mt-1" value={joinTool} onChange={event => setJoinTool(event.target.value)}>
+              <option value="participant">Group Randomizer</option>
+              <option value="poll-join">Live Poll</option>
+              <option value="qna-join">Live Q&amp;A</option>
+              <option value="scoreboard-watch">Team Scoreboard</option>
+            </select>
+            <button type="submit" className="tool-button tool-button--primary mt-3 w-full px-4">Continue <span aria-hidden="true">→</span></button>
+          </form>
+        </div>
+
+        <div className="grid items-start gap-8 md:grid-cols-2 lg:gap-12">
+          <ToolIndex id="live" title="Live sessions" tools={liveTools} onSelect={onSelect} />
+          <ToolIndex id="activities" title="Activity tools" tools={activityTools} onSelect={onSelect} />
+        </div>
+        <div className="mt-8">
+          <ToolIndex id="files" title="Files & images" tools={[
+            ['pdf-tools', 'PDF Tools', 'Merge, edit and convert documents and images'],
+          ]} onSelect={onSelect} />
+        </div>
+      </main>
     </div>
   )
 }
@@ -261,44 +237,44 @@ function HostScreen({ onBack }) {
   const reset = () => { socket.emit('reset-groups'); setGroups(null); setPhase('lobby') }
 
   if (phase === 'creating') return (
-    <div className="min-h-screen flex items-center justify-center"><AnimatedBg /><Spinner /></div>
+    <div className="min-h-screen flex items-center justify-center"><Spinner /></div>
   )
 
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-6" />
+        <ToolHeading>Group Randomizer</ToolHeading>
 
         {phase === 'lobby' && (
           <>
-            <GlassCard className="mb-4 text-center">
+            <Panel className="mb-4 text-center">
               <CodeDisplay code={roomCode} />
-              <p className="text-white/40 text-xs mt-2">Participants visit this URL and enter the code</p>
-            </GlassCard>
-            <GlassCard className="mb-4">
-              <p className="text-white/50 text-xs uppercase tracking-widest mb-2">Participants ({participants.length})</p>
+              <p className="text-muted text-xs mt-2">Participants visit this URL and enter the code</p>
+            </Panel>
+            <Panel className="mb-4">
+              <p className="text-muted text-xs uppercase tracking-widest mb-2">Participants ({participants.length})</p>
               {participants.length === 0
-                ? <p className="text-white/30 text-sm text-center py-4">Waiting for people to join…</p>
+                ? <p className="text-muted text-sm text-center py-4">Waiting for people to join…</p>
                 : <div className="flex flex-wrap gap-2">{participants.map(p => (
-                    <span key={p.id} className="px-2.5 py-1 rounded-full bg-white/[0.07] text-white/80 text-sm">{p.name}</span>
+                    <span key={p.id} className="px-2.5 py-1 rounded-full bg-soft text-muted text-sm">{p.name}</span>
                   ))}</div>}
-            </GlassCard>
+            </Panel>
             {participants.length >= 2 && (
-              <GlassCard className="mb-4">
-                <label className="text-white/50 text-xs uppercase tracking-widest block mb-2">Number of Groups</label>
+              <Panel className="mb-4">
+                <label className="text-muted text-xs uppercase tracking-widest block mb-2">Number of Groups</label>
                 <div className="flex gap-2 flex-wrap">
                   {Array.from({ length: Math.min(participants.length, 8) - 1 }, (_, i) => i + 2).map(n => (
                     <button key={n} onClick={() => setNumGroups(n)}
-                      className={`w-10 h-10 rounded-xl font-bold text-sm transition-all ${numGroups === n ? 'bg-gradient-to-r from-cyan-500 to-purple-500 text-white' : 'bg-white/[0.07] text-white/60 hover:bg-white/[0.12]'}`}>{n}</button>
+                      className={`w-10 h-10 rounded-xl font-bold text-sm transition-all ${numGroups === n ? 'bg-accent text-on-accent' : 'bg-soft text-muted hover:bg-soft'}`}>{n}</button>
                   ))}
                 </div>
-              </GlassCard>
+              </Panel>
             )}
-            {error && <p className="text-red-400 text-sm mb-3">{error}</p>}
-            <GlowButton onClick={randomize} disabled={participants.length < 2 || loading} className="w-full">
+            {error && <p className="text-danger text-sm mb-3">{error}</p>}
+            <Button onClick={randomize} disabled={participants.length < 2 || loading} className="w-full">
               {loading ? <Spinner /> : '🎲 Randomize Groups'}
-            </GlowButton>
+            </Button>
           </>
         )}
 
@@ -307,17 +283,17 @@ function HostScreen({ onBack }) {
             <EmojiParticles emojis={['🎉','⭐','🎊','✨']} />
             <div className="space-y-3 mb-5">
               {groups.map((g, gi) => (
-                <GlassCard key={gi}>
-                  <p className="text-white/50 text-xs font-semibold uppercase tracking-wider mb-2">{g.name}</p>
+                <Panel key={gi}>
+                  <p className="text-muted text-xs font-semibold uppercase tracking-wider mb-2">{g.name}</p>
                   <div className="flex flex-wrap gap-2">
                     {g.members.map(m => (
-                      <span key={m.id} className="px-3 py-1 rounded-full bg-gradient-to-r from-cyan-500/20 to-purple-500/20 text-white/90 text-sm border border-white/10">{m.name}</span>
+                      <span key={m.id} className="px-3 py-1 rounded-full bg-soft text-muted text-sm border border-line">{m.name}</span>
                     ))}
                   </div>
-                </GlassCard>
+                </Panel>
               ))}
             </div>
-            <GlowButton onClick={reset} variant="secondary" className="w-full">↩ Reset & Reshuffle</GlowButton>
+            <Button onClick={reset} variant="secondary" className="w-full">↩ Reset & Reshuffle</Button>
           </>
         )}
       </div>
@@ -355,22 +331,23 @@ function ParticipantJoinScreen({ onBack }) {
   }
 
   if (!joined) return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-8" />
-        <GlassCard>
-          <h2 className="text-white font-bold text-lg mb-4">Join a Session</h2>
-          <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="Room Code" maxLength={4}
-            className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/30 mb-3 text-center font-mono text-2xl tracking-widest uppercase outline-none focus:border-cyan-500/50" />
-          <input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" maxLength={30}
-            className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/30 mb-4 outline-none focus:border-cyan-500/50"
+        <ToolHeading>Join a group session</ToolHeading>
+        <Panel>
+          <label htmlFor="group-code" className="mb-1 block text-sm font-semibold">Room code</label>
+          <input id="group-code" value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={4}
+            autoCapitalize="characters" className="tool-input mb-3 font-mono tracking-widest uppercase" />
+          <label htmlFor="group-name" className="mb-1 block text-sm font-semibold">Your name</label>
+          <input id="group-name" value={name} onChange={e => setName(e.target.value)} maxLength={30}
+            className="tool-input mb-4"
             onKeyDown={e => e.key === 'Enter' && join()} />
-          {error && <p className="text-red-400 text-sm mb-3">{error}</p>}
-          <GlowButton onClick={join} disabled={loading} className="w-full">
+          {error && <p className="text-danger text-sm mb-3">{error}</p>}
+          <Button onClick={join} disabled={loading} className="w-full">
             {loading ? <Spinner /> : 'Join →'}
-          </GlowButton>
-        </GlassCard>
+          </Button>
+        </Panel>
       </div>
     </div>
   )
@@ -378,40 +355,40 @@ function ParticipantJoinScreen({ onBack }) {
   if (groups) {
     const myGroup = myGroupIndex >= 0 ? groups[myGroupIndex] : null
     return (
-      <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+      <div className="min-h-screen flex flex-col items-center py-10 px-4">
         <EmojiParticles />
         <div className="w-full max-w-sm">
-          <Logo /><div className="mt-6" />
+          <ToolHeading>Join a group session</ToolHeading>
           {myGroup && (
-            <GlassCard className="mb-4 text-center border-cyan-500/30">
-              <p className="text-cyan-400 text-xs font-semibold uppercase tracking-widest mb-1">You are in</p>
-              <p className="text-white text-3xl font-black">{myGroup.name}</p>
-            </GlassCard>
+            <Panel className="mb-4 text-center border-accent/30">
+              <p className="text-accent text-xs font-semibold uppercase tracking-widest mb-1">You are in</p>
+              <p className="text-ink text-3xl font-black">{myGroup.name}</p>
+            </Panel>
           )}
-          <GlassCard>
-            <p className="text-white/50 text-xs uppercase tracking-widest mb-3">All Groups</p>
+          <Panel>
+            <p className="text-muted text-xs uppercase tracking-widest mb-3">All Groups</p>
             {groups.map((g, i) => (
-              <div key={i} className={`mb-3 p-3 rounded-xl ${i === myGroupIndex ? 'bg-cyan-500/10 border border-cyan-500/20' : 'bg-white/[0.03]'}`}>
-                <p className="text-white/60 text-xs font-semibold mb-1">{g.name}</p>
-                <div className="flex flex-wrap gap-1.5">{g.members.map(m => <span key={m.id} className="px-2 py-0.5 rounded-full bg-white/[0.08] text-white/80 text-xs">{m.name}</span>)}</div>
+              <div key={i} className={`mb-3 p-3 rounded-xl ${i === myGroupIndex ? 'bg-accent/10 border border-accent/25' : 'bg-soft'}`}>
+                <p className="text-muted text-xs font-semibold mb-1">{g.name}</p>
+                <div className="flex flex-wrap gap-1.5">{g.members.map(m => <span key={m.id} className="px-2 py-0.5 rounded-full bg-soft text-muted text-xs">{m.name}</span>)}</div>
               </div>
             ))}
-          </GlassCard>
+          </Panel>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <Logo /><div className="mt-8" />
-        <GlassCard className="text-center">
+        <ToolHeading>Join a group session</ToolHeading>
+        <Panel className="text-center">
           <div className="flex justify-center mb-4"><Spinner /></div>
-          <p className="text-white font-semibold mb-1">You're in! Waiting for host…</p>
-          <p className="text-white/40 text-sm mb-3">Room: <span className="font-mono text-white/70">{code}</span></p>
-          <p className="text-white/50 text-xs">{participants.length} participant{participants.length !== 1 ? 's' : ''} joined</p>
-        </GlassCard>
+          <p className="text-ink font-semibold mb-1">You're in! Waiting for host…</p>
+          <p className="text-muted text-sm mb-3">Room: <span className="font-mono text-muted">{code}</span></p>
+          <p className="text-muted text-xs">{participants.length} participant{participants.length !== 1 ? 's' : ''} joined</p>
+        </Panel>
       </div>
     </div>
   )
@@ -469,7 +446,7 @@ function TimerScreen({ onBack }) {
   const R = 90, C = 2 * Math.PI * R
   const isLow = pct < 0.25 && remaining > 0
   const isDone = remaining === 0
-  const strokeColor = isDone ? '#ef4444' : isLow ? '#f59e0b' : 'url(#tGrad)'
+  const strokeColor = isDone ? 'rgb(var(--danger))' : isLow ? 'rgb(var(--warning))' : 'rgb(var(--accent))'
 
   const applyCustom = () => {
     const total = (parseInt(customMin) || 0) * 60 + (parseInt(customSec) || 0)
@@ -477,23 +454,18 @@ function TimerScreen({ onBack }) {
   }
 
   const timerContent = (
-    <div className={`flex flex-col items-center ${fullscreen ? 'h-screen justify-center bg-[#0a0f1e]' : ''}`}>
-      {!fullscreen && <BackBtn onBack={onBack} />}
-      <div className="relative flex items-center justify-center" style={{ width: fullscreen ? 360 : 220, height: fullscreen ? 360 : 220 }}>
+    <div className={`flex flex-col items-center ${fullscreen ? 'app-stage min-h-screen justify-center px-4 py-8' : ''}`}>
+      {!fullscreen && <div className="w-full"><BackBtn onBack={onBack} /><ToolHeading>Countdown Timer</ToolHeading></div>}
+      <div className={`relative flex aspect-square items-center justify-center ${fullscreen ? 'w-full max-w-[24rem]' : 'w-[220px]'}`}>
         <svg viewBox="0 0 220 220" className="w-full h-full -rotate-90">
-          <defs>
-            <linearGradient id="tGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#06b6d4" /><stop offset="100%" stopColor="#8b5cf6" />
-            </linearGradient>
-          </defs>
-          <circle cx="110" cy="110" r={R} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="10" />
+          <circle cx="110" cy="110" r={R} fill="none" stroke="rgb(var(--line))" strokeWidth="10" />
           <circle cx="110" cy="110" r={R} fill="none" stroke={strokeColor} strokeWidth="10"
             strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)}
             style={{ transition: 'stroke-dashoffset 0.8s linear' }} />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <div className={`font-black tabular-nums text-white ${fullscreen ? 'text-8xl' : 'text-5xl'}`}>{mm}:{ss}</div>
-          {isDone && <p className="text-red-400 text-sm mt-1 animate-pulse font-semibold">Time's up!</p>}
+          <div className={`font-black tabular-nums text-ink ${fullscreen ? 'text-[clamp(3rem,15vw,6rem)]' : 'text-5xl'}`}>{mm}:{ss}</div>
+          {isDone && <p className="text-danger text-sm mt-1 animate-pulse font-semibold">Time's up!</p>}
         </div>
       </div>
 
@@ -502,33 +474,33 @@ function TimerScreen({ onBack }) {
           <div className="flex gap-2 mt-4 flex-wrap justify-center">
             {presets.map(p => (
               <button key={p} onClick={() => setTimer(p)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${totalSecs === p ? 'bg-gradient-to-r from-cyan-500 to-purple-500 text-white' : 'bg-white/[0.07] text-white/60 hover:bg-white/[0.12]'}`}>
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${totalSecs === p ? 'bg-accent text-on-accent' : 'bg-soft text-muted hover:bg-soft'}`}>
                 {presetLabel(p)}
               </button>
             ))}
           </div>
           <div className="flex gap-2 mt-3 items-center">
             <input value={customMin} onChange={e => setCustomMin(e.target.value)} placeholder="mm" maxLength={2}
-              className="w-14 bg-white/[0.06] border border-white/10 rounded-lg px-2 py-1.5 text-white text-center text-sm outline-none focus:border-cyan-500/50" />
-            <span className="text-white/40 font-bold">:</span>
+              className="w-14 bg-soft border border-line rounded-lg px-2 py-1.5 text-ink text-center text-sm focus:border-accent" />
+            <span className="text-muted font-bold">:</span>
             <input value={customSec} onChange={e => setCustomSec(e.target.value)} placeholder="ss" maxLength={2}
-              className="w-14 bg-white/[0.06] border border-white/10 rounded-lg px-2 py-1.5 text-white text-center text-sm outline-none focus:border-cyan-500/50" />
-            <GlowButton onClick={applyCustom} size="sm" variant="secondary">Set</GlowButton>
+              className="w-14 bg-soft border border-line rounded-lg px-2 py-1.5 text-ink text-center text-sm focus:border-accent" />
+            <Button onClick={applyCustom} size="sm" variant="secondary">Set</Button>
           </div>
         </>
       )}
 
       <div className={`flex gap-3 ${fullscreen ? 'mt-10' : 'mt-5'}`}>
-        <GlowButton onClick={() => setRunning(r => !r)} size={fullscreen ? 'lg' : 'md'} disabled={isDone}>
+        <Button onClick={() => setRunning(r => !r)} size={fullscreen ? 'lg' : 'md'} disabled={isDone}>
           {running ? '⏸ Pause' : '▶ Start'}
-        </GlowButton>
-        <GlowButton onClick={() => { clearInterval(iRef.current); setRunning(false); setRemaining(totalSecs) }} variant="secondary" size={fullscreen ? 'lg' : 'md'}>
+        </Button>
+        <Button onClick={() => { clearInterval(iRef.current); setRunning(false); setRemaining(totalSecs) }} variant="secondary" size={fullscreen ? 'lg' : 'md'}>
           ↩ Reset
-        </GlowButton>
-        {!fullscreen && <GlowButton onClick={() => setFullscreen(true)} variant="secondary" size="md">⛶</GlowButton>}
+        </Button>
+        {!fullscreen && <Button onClick={() => setFullscreen(true)} variant="secondary" size="md">Projector</Button>}
       </div>
       {fullscreen && (
-        <button onClick={() => setFullscreen(false)} className="mt-8 text-white/30 hover:text-white/60 text-sm transition-colors">
+        <button onClick={() => setFullscreen(false)} className="mt-8 text-muted hover:text-ink text-sm transition-colors">
           Exit fullscreen
         </button>
       )}
@@ -538,7 +510,7 @@ function TimerScreen({ onBack }) {
   if (fullscreen) return timerContent
 
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">{timerContent}</div>
     </div>
   )
@@ -547,8 +519,8 @@ function TimerScreen({ onBack }) {
 // ─── Live Poll ────────────────────────────────────────────────────────────────
 const POLL_COLORS = ['#06b6d4','#8b5cf6','#10b981','#f59e0b']
 
-function PollScreen({ onBack }) {
-  const [mode, setMode] = useState('landing')
+function PollScreen({ onBack, initialMode = 'landing' }) {
+  const [mode, setMode] = useState(initialMode)
   const [question, setQuestion] = useState('')
   const [options, setOptions] = useState(['', ''])
   const [pollCode, setPollCode] = useState('')
@@ -598,139 +570,139 @@ function PollScreen({ onBack }) {
   const endPoll = () => getSocket().emit('end-poll', { code: pollCode })
 
   if (mode === 'landing') return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-8" />
+        <ToolHeading>Live Poll</ToolHeading>
         <div className="space-y-3">
-          <GlowButton onClick={() => setMode('host-setup')} className="w-full" size="lg">🗳️ Create a Poll (Host)</GlowButton>
-          <GlowButton onClick={() => setMode('join')} variant="secondary" className="w-full" size="lg">📊 Join a Poll (Vote)</GlowButton>
+          <Button onClick={() => setMode('host-setup')} className="w-full" size="lg">🗳️ Create a Poll (Host)</Button>
+          <Button onClick={() => setMode('join')} variant="secondary" className="w-full" size="lg">📊 Join a Poll (Vote)</Button>
         </div>
       </div>
     </div>
   )
 
   if (mode === 'host-setup') return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
         <BackBtn onBack={() => setMode('landing')} />
-        <Logo /><div className="mt-6" />
-        <GlassCard>
-          <h2 className="text-white font-bold mb-4">Create Poll</h2>
+        <ToolHeading>Live Poll</ToolHeading>
+        <Panel>
+          <h2 className="text-ink font-bold mb-4">Create Poll</h2>
           <input value={question} onChange={e => setQuestion(e.target.value)} placeholder="Your question…"
-            className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/30 mb-4 outline-none focus:border-cyan-500/50" />
-          <p className="text-white/50 text-xs uppercase tracking-widest mb-2">Answer Options</p>
+            className="w-full bg-soft border border-line rounded-xl px-4 py-2.5 text-ink placeholder:text-muted mb-4 focus:border-accent" />
+          <p className="text-muted text-xs uppercase tracking-widest mb-2">Answer Options</p>
           {options.map((o, i) => (
             <div key={i} className="flex gap-2 mb-2">
               <input value={o} onChange={e => { const a=[...options]; a[i]=e.target.value; setOptions(a) }} placeholder={`Option ${i+1}`}
-                className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/30 outline-none focus:border-cyan-500/50 text-sm" />
-              {options.length > 2 && <button onClick={() => setOptions(options.filter((_,j)=>j!==i))} className="text-white/30 hover:text-red-400 text-xl px-1">×</button>}
+                className="flex-1 bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm" />
+              {options.length > 2 && <button onClick={() => setOptions(options.filter((_,j)=>j!==i))} className="text-muted hover:text-danger text-xl px-1">×</button>}
             </div>
           ))}
-          {options.length < 4 && <button onClick={() => setOptions([...options,''])} className="text-cyan-400 text-sm hover:text-cyan-300 mb-4 block">+ Add option</button>}
-          {error && <p className="text-red-400 text-sm mb-3">{error}</p>}
-          <GlowButton onClick={createPoll} disabled={loading} className="w-full mt-1">
+          {options.length < 4 && <button onClick={() => setOptions([...options,''])} className="text-accent text-sm hover:text-accent mb-4 block">+ Add option</button>}
+          {error && <p className="text-danger text-sm mb-3">{error}</p>}
+          <Button onClick={createPoll} disabled={loading} className="w-full mt-1">
             {loading ? <Spinner /> : '🚀 Start Poll'}
-          </GlowButton>
-        </GlassCard>
+          </Button>
+        </Panel>
       </div>
     </div>
   )
 
   if (mode === 'hosting' && pollData) return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <BackBtn onBack={() => { endPoll(); setMode('landing') }} />
-        <Logo /><div className="mt-6" />
-        <GlassCard className="mb-4 text-center">
+        <ToolHeading>Live Poll</ToolHeading>
+        <Panel className="mb-4 text-center">
           <CodeDisplay code={pollCode} />
-          <p className="text-white/40 text-xs mt-1">Participants open app → "Live Poll" → "Join a Poll"</p>
-        </GlassCard>
-        <GlassCard className="mb-4">
-          <p className="text-white font-semibold mb-1">{pollData.question}</p>
-          <p className="text-white/40 text-xs mb-4">{pollData.total} vote{pollData.total!==1?'s':''} · {ended ? 'Poll ended' : 'Live'}</p>
+          <p className="text-muted text-xs mt-1">Participants open app → "Live Poll" → "Join a Poll"</p>
+        </Panel>
+        <Panel className="mb-4">
+          <p className="text-ink font-semibold mb-1">{pollData.question}</p>
+          <p className="text-muted text-xs mb-4">{pollData.total} vote{pollData.total!==1?'s':''} · {ended ? 'Poll ended' : 'Live'}</p>
           {pollData.options.map((opt,i) => (
             <div key={i} className="mb-3">
               <div className="flex justify-between text-sm mb-1">
-                <span className="text-white/80">{opt}</span>
-                <span className="text-white/50">{pollData.votes[i]} ({pollData.total>0?Math.round(pollData.votes[i]/pollData.total*100):0}%)</span>
+                <span className="text-muted">{opt}</span>
+                <span className="text-muted">{pollData.votes[i]} ({pollData.total>0?Math.round(pollData.votes[i]/pollData.total*100):0}%)</span>
               </div>
-              <div className="h-3 rounded-full bg-white/[0.06] overflow-hidden">
+              <div className="h-3 rounded-full bg-soft overflow-hidden">
                 <div className="h-full rounded-full transition-all duration-500"
                   style={{width:`${pollData.total>0?pollData.votes[i]/pollData.total*100:0}%`,background:POLL_COLORS[i]}} />
               </div>
             </div>
           ))}
-        </GlassCard>
+        </Panel>
         <div className="flex gap-3">
-          <GlowButton onClick={resetPoll} variant="secondary" className="flex-1">↩ Reset Votes</GlowButton>
-          <GlowButton onClick={endPoll} variant="danger" className="flex-1" disabled={ended}>🔒 End Poll</GlowButton>
+          <Button onClick={resetPoll} variant="secondary" className="flex-1">↩ Reset Votes</Button>
+          <Button onClick={endPoll} variant="danger" className="flex-1" disabled={ended}>🔒 End Poll</Button>
         </div>
       </div>
     </div>
   )
 
   if (mode === 'join') return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <BackBtn onBack={() => setMode('landing')} />
-        <Logo /><div className="mt-8" />
-        <GlassCard>
-          <h2 className="text-white font-bold mb-4">Join a Poll</h2>
-          <input value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase())} placeholder="Poll Code" maxLength={4}
-            className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/30 mb-4 text-center font-mono text-2xl tracking-widest uppercase outline-none focus:border-cyan-500/50" />
-          {error && <p className="text-red-400 text-sm mb-3">{error}</p>}
-          <GlowButton onClick={joinPoll} disabled={loading} className="w-full">{loading ? <Spinner /> : 'Join →'}</GlowButton>
-        </GlassCard>
+        <BackBtn onBack={initialMode === 'join' ? onBack : () => setMode('landing')} />
+        <ToolHeading>Join a Poll</ToolHeading>
+        <Panel>
+          <label htmlFor="poll-join-code" className="mb-1 block text-sm font-semibold">Poll code</label>
+          <input id="poll-join-code" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase())} maxLength={4}
+            autoCapitalize="characters" className="tool-input mb-4 font-mono tracking-widest uppercase" />
+          {error && <p className="text-danger text-sm mb-3">{error}</p>}
+          <Button onClick={joinPoll} disabled={loading} className="w-full">{loading ? <Spinner /> : 'Join →'}</Button>
+        </Panel>
       </div>
     </div>
   )
 
   if (mode === 'voting' && pollData) return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <Logo /><div className="mt-8" />
-        <GlassCard>
-          <p className="text-white font-bold text-lg mb-5">{pollData.question}</p>
-          {error && <p className="text-red-400 text-sm mb-3">{error}</p>}
+        <ToolHeading>Live Poll</ToolHeading>
+        <Panel>
+          <p className="text-ink font-bold text-lg mb-5">{pollData.question}</p>
+          {error && <p className="text-danger text-sm mb-3">{error}</p>}
           <div className="space-y-3">
             {pollData.options.map((opt,i) => (
               <button key={i} onClick={() => submitVote(i)}
-                className="w-full py-3 px-4 rounded-xl border border-white/10 bg-white/[0.05] hover:bg-white/[0.12] text-white text-left transition-all hover:border-white/20">
-                <span className="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold mr-3 text-white" style={{background:POLL_COLORS[i]}}>{i+1}</span>
+                className="w-full py-3 px-4 rounded-xl border border-line bg-soft hover:bg-soft text-ink text-left transition-all hover:border-accent/30">
+                <span className="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold mr-3 text-ink" style={{background:POLL_COLORS[i]}}>{i+1}</span>
                 {opt}
               </button>
             ))}
           </div>
-        </GlassCard>
+        </Panel>
       </div>
     </div>
   )
 
   if ((mode === 'voted') && pollData) return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <Logo /><div className="mt-6" />
-        <GlassCard className="mb-4 text-center border-emerald-500/30">
-          <p className="text-emerald-400 text-2xl font-black">✓ Vote cast!</p>
-          <p className="text-white/40 text-sm mt-1">Watch live results below</p>
-        </GlassCard>
-        <GlassCard>
-          <p className="text-white font-semibold mb-1">{pollData.question}</p>
-          <p className="text-white/40 text-xs mb-4">{pollData.total} vote{pollData.total!==1?'s':''}</p>
+        <ToolHeading>Live Poll</ToolHeading>
+        <Panel className="mb-4 text-center border-success/30">
+          <p className="text-success text-2xl font-black">✓ Vote cast!</p>
+          <p className="text-muted text-sm mt-1">Watch live results below</p>
+        </Panel>
+        <Panel>
+          <p className="text-ink font-semibold mb-1">{pollData.question}</p>
+          <p className="text-muted text-xs mb-4">{pollData.total} vote{pollData.total!==1?'s':''}</p>
           {pollData.options.map((opt,i) => (
             <div key={i} className="mb-3">
               <div className="flex justify-between text-sm mb-1">
-                <span className="text-white/80">{opt}</span>
-                <span className="text-white/50">{pollData.total>0?Math.round(pollData.votes[i]/pollData.total*100):0}%</span>
+                <span className="text-muted">{opt}</span>
+                <span className="text-muted">{pollData.total>0?Math.round(pollData.votes[i]/pollData.total*100):0}%</span>
               </div>
-              <div className="h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
+              <div className="h-2.5 rounded-full bg-soft overflow-hidden">
                 <div className="h-full rounded-full transition-all duration-500"
                   style={{width:`${pollData.total>0?pollData.votes[i]/pollData.total*100:0}%`,background:POLL_COLORS[i]}} />
               </div>
             </div>
           ))}
-        </GlassCard>
+        </Panel>
       </div>
     </div>
   )
@@ -739,8 +711,8 @@ function PollScreen({ onBack }) {
 }
 
 // ─── Team Scoreboard ──────────────────────────────────────────────────────────
-function ScoreboardScreen({ onBack }) {
-  const [mode, setMode] = useState('landing')
+function ScoreboardScreen({ onBack, initialMode = 'landing' }) {
+  const [mode, setMode] = useState(initialMode)
   const [teamInputs, setTeamInputs] = useState(['','','',''])
   const [sbCode, setSbCode] = useState('')
   const [teams, setTeams] = useState([])
@@ -779,102 +751,102 @@ function ScoreboardScreen({ onBack }) {
   const resetSb = () => getSocket().emit('reset-scoreboard', { code: sbCode })
 
   const sorted = [...teams].map((t,i) => ({...t,origIdx:i})).sort((a,b) => b.score - a.score)
-  const rankColor = r => ['text-yellow-400','text-slate-300','text-amber-600'][r] || 'text-white/40'
+  const rankColor = r => ['text-warning','text-muted','text-warning'][r] || 'text-muted'
   const rankBadge = r => ['🥇','🥈','🥉'][r] || `#${r+1}`
 
   if (mode === 'landing') return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-8" />
+        <ToolHeading>Team Scoreboard</ToolHeading>
         <div className="space-y-3">
-          <GlowButton onClick={() => setMode('host-setup')} className="w-full" size="lg">🏆 Create Scoreboard (Host)</GlowButton>
-          <GlowButton onClick={() => setMode('join')} variant="secondary" className="w-full" size="lg">👁️ Watch Live</GlowButton>
+          <Button onClick={() => setMode('host-setup')} className="w-full" size="lg">🏆 Create Scoreboard (Host)</Button>
+          <Button onClick={() => setMode('join')} variant="secondary" className="w-full" size="lg">👁️ Watch Live</Button>
         </div>
       </div>
     </div>
   )
 
   if (mode === 'host-setup') return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
         <BackBtn onBack={() => setMode('landing')} />
-        <Logo /><div className="mt-6" />
-        <GlassCard>
-          <h2 className="text-white font-bold mb-4">Team Names</h2>
+        <ToolHeading>Team Scoreboard</ToolHeading>
+        <Panel>
+          <h2 className="text-ink font-bold mb-4">Team Names</h2>
           {teamInputs.map((t,i) => (
             <div key={i} className="flex gap-2 mb-2">
               <input value={t} onChange={e => { const a=[...teamInputs]; a[i]=e.target.value; setTeamInputs(a) }} placeholder={`Team ${i+1}`}
-                className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/30 outline-none focus:border-cyan-500/50 text-sm" />
-              {teamInputs.length > 2 && <button onClick={() => setTeamInputs(teamInputs.filter((_,j)=>j!==i))} className="text-white/30 hover:text-red-400 text-xl px-1">×</button>}
+                className="flex-1 bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm" />
+              {teamInputs.length > 2 && <button onClick={() => setTeamInputs(teamInputs.filter((_,j)=>j!==i))} className="text-muted hover:text-danger text-xl px-1">×</button>}
             </div>
           ))}
-          {teamInputs.length < 8 && <button onClick={() => setTeamInputs([...teamInputs,''])} className="text-cyan-400 text-sm hover:text-cyan-300 mb-4 block">+ Add team</button>}
-          {error && <p className="text-red-400 text-sm mb-3">{error}</p>}
-          <GlowButton onClick={createSb} disabled={loading} className="w-full mt-2">
+          {teamInputs.length < 8 && <button onClick={() => setTeamInputs([...teamInputs,''])} className="text-accent text-sm hover:text-accent mb-4 block">+ Add team</button>}
+          {error && <p className="text-danger text-sm mb-3">{error}</p>}
+          <Button onClick={createSb} disabled={loading} className="w-full mt-2">
             {loading ? <Spinner /> : '🚀 Start Scoreboard'}
-          </GlowButton>
-        </GlassCard>
+          </Button>
+        </Panel>
       </div>
     </div>
   )
 
   if (mode === 'hosting') return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <BackBtn onBack={() => setMode('landing')} />
-        <Logo /><div className="mt-4" />
-        <GlassCard className="mb-4 text-center">
+        <ToolHeading>Team Scoreboard</ToolHeading>
+        <Panel className="mb-4 text-center">
           <CodeDisplay code={sbCode} />
-          <p className="text-white/40 text-xs mt-1">Participants open app → "Team Scoreboard" → "Watch Live"</p>
-        </GlassCard>
+          <p className="text-muted text-xs mt-1">Participants open app → "Team Scoreboard" → "Watch Live"</p>
+        </Panel>
         <div className="space-y-2 mb-4">
           {sorted.map((team, rank) => (
-            <GlassCard key={team.origIdx} className={`flex items-center gap-3 py-3 ${rank===0?'border-yellow-400/20':''}`}>
+            <Panel key={team.origIdx} className={`flex items-center gap-3 py-3 ${rank===0?'border-warning/20':''}`}>
               <span className={`text-xl font-black w-8 text-center ${rankColor(rank)}`}>{rankBadge(rank)}</span>
-              <span className="text-white font-semibold flex-1 truncate">{team.name}</span>
+              <span className="text-ink font-semibold flex-1 truncate">{team.name}</span>
               <div className="flex items-center gap-1.5">
-                <button onClick={() => updateScore(team.origIdx,-1)} className="w-8 h-8 rounded-lg bg-white/[0.07] text-white/60 hover:bg-red-500/20 hover:text-red-400 font-bold text-lg transition-all">−</button>
-                <span className="text-white font-black text-2xl w-12 text-center tabular-nums">{team.score}</span>
-                <button onClick={() => updateScore(team.origIdx,1)} className="w-8 h-8 rounded-lg bg-white/[0.07] text-white/60 hover:bg-emerald-500/20 hover:text-emerald-400 font-bold text-lg transition-all">+</button>
-                <button onClick={() => updateScore(team.origIdx,5)} className="px-2 h-8 rounded-lg bg-white/[0.07] text-white/60 hover:bg-emerald-500/20 hover:text-emerald-400 text-xs font-bold transition-all">+5</button>
+                <button onClick={() => updateScore(team.origIdx,-1)} className="w-8 h-8 rounded-lg bg-soft text-muted hover:bg-danger/20 hover:text-danger font-bold text-lg transition-all">−</button>
+                <span className="text-ink font-black text-2xl w-12 text-center tabular-nums">{team.score}</span>
+                <button onClick={() => updateScore(team.origIdx,1)} className="w-8 h-8 rounded-lg bg-soft text-muted hover:bg-success/20 hover:text-success font-bold text-lg transition-all">+</button>
+                <button onClick={() => updateScore(team.origIdx,5)} className="px-2 h-8 rounded-lg bg-soft text-muted hover:bg-success/20 hover:text-success text-xs font-bold transition-all">+5</button>
               </div>
-            </GlassCard>
+            </Panel>
           ))}
         </div>
-        <GlowButton onClick={resetSb} variant="secondary" className="w-full">↩ Reset All Scores</GlowButton>
+        <Button onClick={resetSb} variant="secondary" className="w-full">↩ Reset All Scores</Button>
       </div>
     </div>
   )
 
   if (mode === 'join') return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <BackBtn onBack={() => setMode('landing')} />
-        <Logo /><div className="mt-8" />
-        <GlassCard>
-          <h2 className="text-white font-bold mb-4">Watch Scoreboard</h2>
-          <input value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase())} placeholder="Scoreboard Code" maxLength={4}
-            className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/30 mb-4 text-center font-mono text-2xl tracking-widest uppercase outline-none focus:border-cyan-500/50" />
-          {error && <p className="text-red-400 text-sm mb-3">{error}</p>}
-          <GlowButton onClick={joinSb} disabled={loading} className="w-full">{loading ? <Spinner /> : 'Watch →'}</GlowButton>
-        </GlassCard>
+        <BackBtn onBack={initialMode === 'join' ? onBack : () => setMode('landing')} />
+        <ToolHeading>Watch Scoreboard</ToolHeading>
+        <Panel>
+          <label htmlFor="scoreboard-join-code" className="mb-1 block text-sm font-semibold">Scoreboard code</label>
+          <input id="scoreboard-join-code" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase())} maxLength={4}
+            autoCapitalize="characters" className="tool-input mb-4 font-mono tracking-widest uppercase" />
+          {error && <p className="text-danger text-sm mb-3">{error}</p>}
+          <Button onClick={joinSb} disabled={loading} className="w-full">{loading ? <Spinner /> : 'Watch →'}</Button>
+        </Panel>
       </div>
     </div>
   )
 
   if (mode === 'watching') return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <Logo /><div className="mt-6" />
-        <p className="text-white/40 text-xs text-center mb-4 uppercase tracking-widest">Live Scoreboard</p>
+        <ToolHeading>Team Scoreboard</ToolHeading>
+        <p className="text-muted text-xs text-center mb-4 uppercase tracking-widest">Live Scoreboard</p>
         <div className="space-y-2">
           {sorted.map((team,rank) => (
-            <GlassCard key={team.origIdx} className={`flex items-center gap-3 ${rank===0?'border-yellow-400/20':''}`}>
+            <Panel key={team.origIdx} className={`flex items-center gap-3 ${rank===0?'border-warning/20':''}`}>
               <span className={`text-xl font-black w-8 text-center ${rankColor(rank)}`}>{rankBadge(rank)}</span>
-              <span className="text-white font-semibold flex-1">{team.name}</span>
-              <span className="text-white font-black text-2xl tabular-nums">{team.score}</span>
-            </GlassCard>
+              <span className="text-ink font-semibold flex-1">{team.name}</span>
+              <span className="text-ink font-black text-2xl tabular-nums">{team.score}</span>
+            </Panel>
           ))}
         </div>
       </div>
@@ -953,41 +925,41 @@ function SpinWheelScreen({ onBack }) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-6" />
+        <ToolHeading>Spin the Wheel</ToolHeading>
         <div className="flex justify-center mb-4">
-          <canvas ref={canvasRef} width={300} height={300} className="rounded-full shadow-2xl shadow-purple-500/20 cursor-pointer" onClick={spin} />
+          <canvas ref={canvasRef} width={300} height={300} className="rounded-full shadow-2xl  cursor-pointer" onClick={spin} />
         </div>
         {winner && (
-          <GlassCard className="mb-4 text-center border-yellow-400/30">
+          <Panel className="mb-4 text-center border-warning/30">
             <EmojiParticles emojis={['🎉','⭐','🎊','🏆']} />
-            <p className="text-yellow-400 text-xs uppercase tracking-widest mb-1">Winner!</p>
-            <p className="text-white text-3xl font-black">{winner}</p>
-          </GlassCard>
+            <p className="text-warning text-xs uppercase tracking-widest mb-1">Winner!</p>
+            <p className="text-ink text-3xl font-black">{winner}</p>
+          </Panel>
         )}
-        <GlowButton onClick={spin} disabled={spinning||items.length<2} className="w-full mb-4" size="lg">
+        <Button onClick={spin} disabled={spinning||items.length<2} className="w-full mb-4" size="lg">
           {spinning ? '🎡 Spinning…' : '🎡 Spin!'}
-        </GlowButton>
-        <GlassCard>
-          <p className="text-white/50 text-xs uppercase tracking-widest mb-3">Wheel Items ({items.length})</p>
+        </Button>
+        <Panel>
+          <p className="text-muted text-xs uppercase tracking-widest mb-3">Wheel Items ({items.length})</p>
           <div className="flex flex-wrap gap-2 mb-3">
             {items.map((item,i) => (
-              <span key={i} className="flex items-center gap-1 px-2.5 py-1 rounded-full text-sm border border-white/10 bg-white/[0.05]">
+              <span key={i} className="flex items-center gap-1 px-2.5 py-1 rounded-full text-sm border border-line bg-soft">
                 <span className="w-2 h-2 rounded-full flex-shrink-0" style={{background:WHEEL_COLORS[i%WHEEL_COLORS.length]}} />
-                <span className="text-white/80">{item}</span>
-                <button onClick={() => setItems(items.filter((_,j)=>j!==i))} className="text-white/30 hover:text-red-400 text-xs ml-0.5">×</button>
+                <span className="text-muted">{item}</span>
+                <button onClick={() => setItems(items.filter((_,j)=>j!==i))} className="text-muted hover:text-danger text-xs ml-0.5">×</button>
               </span>
             ))}
           </div>
           <div className="flex gap-2">
             <input value={newItem} onChange={e => setNewItem(e.target.value)} placeholder="Add item…"
-              className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/30 outline-none focus:border-cyan-500/50 text-sm"
+              className="flex-1 bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm"
               onKeyDown={e => e.key==='Enter' && addItem()} />
-            <GlowButton onClick={addItem} size="sm">Add</GlowButton>
+            <Button onClick={addItem} size="sm">Add</Button>
           </div>
-        </GlassCard>
+        </Panel>
       </div>
     </div>
   )
@@ -1015,59 +987,59 @@ function IcebreakerScreen({ onBack }) {
   const reset = () => { setUsed([]); setIdx(0); setFlipped(false) }
 
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-6" />
+        <ToolHeading>Icebreaker</ToolHeading>
         <div className="flex gap-1.5 flex-wrap mb-4">
           {allCats.map(c => (
             <button key={c} onClick={() => {setCat(c);setIdx(0);setFlipped(false)}}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${cat===c?'bg-gradient-to-r from-cyan-500 to-purple-500 text-white':'bg-white/[0.07] text-white/50 hover:bg-white/[0.12]'}`}>
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${cat===c?'bg-accent text-on-accent':'bg-soft text-muted hover:bg-soft'}`}>
               {c}
             </button>
           ))}
         </div>
         {current ? (
-          <GlassCard className="mb-4 min-h-44 flex flex-col items-center justify-center text-center cursor-pointer select-none" onClick={() => setFlipped(true)}>
+          <Panel className="mb-4 min-h-44 flex flex-col items-center justify-center text-center cursor-pointer select-none" onClick={() => setFlipped(true)}>
             {flipped
-              ? <p className="text-white text-xl font-semibold leading-relaxed px-2">{current.q}</p>
+              ? <p className="text-ink text-xl font-semibold leading-relaxed px-2">{current.q}</p>
               : <div className="flex flex-col items-center gap-3">
                   <div className="text-5xl">🃏</div>
-                  <p className="text-white/50 text-sm">Tap to reveal</p>
-                  <span className="text-xs px-3 py-1 rounded-full bg-white/[0.07] text-white/40">{current.cat}</span>
+                  <p className="text-muted text-sm">Tap to reveal</p>
+                  <span className="text-xs px-3 py-1 rounded-full bg-soft text-muted">{current.cat}</span>
                 </div>}
-          </GlassCard>
+          </Panel>
         ) : (
-          <GlassCard className="mb-4 text-center min-h-44 flex flex-col items-center justify-center">
+          <Panel className="mb-4 text-center min-h-44 flex flex-col items-center justify-center">
             <p className="text-4xl mb-3">🎉</p>
-            <p className="text-white/60 text-sm">All questions used!</p>
-            <GlowButton onClick={reset} variant="secondary" size="sm" className="mt-3">Reset</GlowButton>
-          </GlassCard>
+            <p className="text-muted text-sm">All questions used!</p>
+            <Button onClick={reset} variant="secondary" size="sm" className="mt-3">Reset</Button>
+          </Panel>
         )}
-        <p className="text-white/30 text-xs text-center mb-4">{remaining.length} remaining · {used.length} shown</p>
+        <p className="text-muted text-xs text-center mb-4">{remaining.length} remaining · {used.length} shown</p>
         <div className="flex gap-3 mb-6">
-          <GlowButton onClick={next} disabled={!current} className="flex-1">Next Question →</GlowButton>
-          <GlowButton onClick={reset} variant="ghost" size="md" title="Reset">↩</GlowButton>
+          <Button onClick={next} disabled={!current} className="flex-1">Next Question →</Button>
+          <Button onClick={reset} variant="ghost" size="md" title="Reset">↩</Button>
         </div>
-        <GlassCard>
-          <p className="text-white/50 text-xs uppercase tracking-widest mb-2">Add Custom Question</p>
+        <Panel>
+          <p className="text-muted text-xs uppercase tracking-widest mb-2">Add Custom Question</p>
           <div className="flex gap-2">
             <input value={newQ} onChange={e=>setNewQ(e.target.value)} placeholder="Your question…"
-              className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/30 outline-none focus:border-cyan-500/50 text-sm"
+              className="flex-1 bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm"
               onKeyDown={e => { if(e.key==='Enter'&&newQ.trim()){setCustomQs([...customQs,newQ.trim()]);setNewQ('')} }} />
-            <GlowButton size="sm" onClick={() => {if(newQ.trim()){setCustomQs([...customQs,newQ.trim()]);setNewQ('')}}}>Add</GlowButton>
+            <Button size="sm" onClick={() => {if(newQ.trim()){setCustomQs([...customQs,newQ.trim()]);setNewQ('')}}}>Add</Button>
           </div>
           {customQs.length>0 && (
             <div className="mt-3 space-y-1.5">
               {customQs.map((q,i) => (
-                <div key={i} className="flex items-start gap-2 text-xs text-white/40">
+                <div key={i} className="flex items-start gap-2 text-xs text-muted">
                   <span className="flex-1 leading-relaxed">• {q}</span>
-                  <button onClick={() => setCustomQs(customQs.filter((_,j)=>j!==i))} className="text-white/20 hover:text-red-400 flex-shrink-0 mt-0.5">×</button>
+                  <button onClick={() => setCustomQs(customQs.filter((_,j)=>j!==i))} className="text-muted hover:text-danger flex-shrink-0 mt-0.5">×</button>
                 </div>
               ))}
             </div>
           )}
-        </GlassCard>
+        </Panel>
       </div>
     </div>
   )
@@ -1094,65 +1066,65 @@ function SeatingScreen({ onBack }) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-2xl">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-6" />
+        <ToolHeading>Seating Planner</ToolHeading>
         {!tables ? (
           <div className="max-w-md mx-auto">
-            <GlassCard>
-              <h2 className="text-white font-bold mb-4">Seating Planner</h2>
-              <p className="text-white/50 text-xs uppercase tracking-widest mb-1">Names (one per line or comma-separated)</p>
+            <Panel>
+              <h2 className="text-ink font-bold mb-4">Seating Planner</h2>
+              <p className="text-muted text-xs uppercase tracking-widest mb-1">Names (one per line or comma-separated)</p>
               <textarea value={names} onChange={e=>setNames(e.target.value)} rows={8} placeholder={"Alice\nBob\nCarlie\n(paste your list here)"}
-                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 mb-4 outline-none focus:border-cyan-500/50 text-sm resize-none" />
+                className="w-full bg-soft border border-line rounded-xl px-4 py-3 text-ink placeholder:text-muted mb-4 focus:border-accent text-sm resize-none" />
               <div className="flex gap-4 mb-5">
                 <div className="flex-1">
-                  <label className="text-white/50 text-xs uppercase tracking-widest block mb-2">Tables</label>
+                  <label className="text-muted text-xs uppercase tracking-widest block mb-2">Tables</label>
                   <div className="flex gap-1.5 flex-wrap">
                     {[2,3,4,5,6,8,10].map(n=>(
                       <button key={n} onClick={()=>setNumTables(n)}
-                        className={`w-9 h-9 rounded-lg text-sm font-bold transition-all ${numTables===n?'bg-gradient-to-r from-cyan-500 to-purple-500 text-white':'bg-white/[0.07] text-white/60 hover:bg-white/[0.12]'}`}>{n}</button>
+                        className={`w-9 h-9 rounded-lg text-sm font-bold transition-all ${numTables===n?'bg-accent text-on-accent':'bg-soft text-muted hover:bg-soft'}`}>{n}</button>
                     ))}
                   </div>
                 </div>
                 <div className="flex-1">
-                  <label className="text-white/50 text-xs uppercase tracking-widest block mb-2">Seats / table</label>
+                  <label className="text-muted text-xs uppercase tracking-widest block mb-2">Seats / table</label>
                   <div className="flex gap-1.5 flex-wrap">
                     {[2,3,4,5,6,8,10].map(n=>(
                       <button key={n} onClick={()=>setSeatsPerTable(n)}
-                        className={`w-9 h-9 rounded-lg text-sm font-bold transition-all ${seatsPerTable===n?'bg-gradient-to-r from-cyan-500 to-purple-500 text-white':'bg-white/[0.07] text-white/60 hover:bg-white/[0.12]'}`}>{n}</button>
+                        className={`w-9 h-9 rounded-lg text-sm font-bold transition-all ${seatsPerTable===n?'bg-accent text-on-accent':'bg-soft text-muted hover:bg-soft'}`}>{n}</button>
                     ))}
                   </div>
                 </div>
               </div>
-              {error && <p className="text-red-400 text-sm mb-3">{error}</p>}
-              <GlowButton onClick={assign} className="w-full">Assign Seats</GlowButton>
-            </GlassCard>
+              {error && <p className="text-danger text-sm mb-3">{error}</p>}
+              <Button onClick={assign} className="w-full">Assign Seats</Button>
+            </Panel>
           </div>
         ) : (
           <>
             <EmojiParticles emojis={['chair','tada','sparkles','confetti']} />
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-5">
               {tables.map((table,ti) => (
-                <GlassCard key={ti}>
-                  <p className="text-white/50 text-xs font-semibold uppercase tracking-wider mb-2">{table.label}</p>
+                <Panel key={ti}>
+                  <p className="text-muted text-xs font-semibold uppercase tracking-wider mb-2">{table.label}</p>
                   <div className="space-y-1.5">
                     {table.members.map((m,mi) => (
                       <div key={mi} className="flex items-center gap-2 text-sm">
-                        <span className="text-white/30 text-xs w-4 text-right">{mi+1}</span>
-                        <span className="text-white/90">{m}</span>
+                        <span className="text-muted text-xs w-4 text-right">{mi+1}</span>
+                        <span className="text-muted">{m}</span>
                       </div>
                     ))}
                     {Array.from({length:seatsPerTable-table.members.length}).map((_,ei) => (
-                      <div key={`e${ei}`} className="h-5 rounded border border-dashed border-white/[0.06]" />
+                      <div key={`e${ei}`} className="h-5 rounded border border-dashed border-line" />
                     ))}
                   </div>
-                </GlassCard>
+                </Panel>
               ))}
             </div>
             <div className="flex gap-3 max-w-sm mx-auto">
-              <GlowButton onClick={assign} className="flex-1">Re-randomize</GlowButton>
-              <GlowButton onClick={()=>setTables(null)} variant="secondary" className="flex-1">Edit</GlowButton>
+              <Button onClick={assign} className="flex-1">Re-randomize</Button>
+              <Button onClick={()=>setTables(null)} variant="secondary" className="flex-1">Edit</Button>
             </div>
           </>
         )}
@@ -1238,95 +1210,95 @@ function LuckyDrawScreen({ onBack }) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-6" />
+        <ToolHeading>Lucky Draw</ToolHeading>
         {phase==='setup' && (
           <>
             <div className="flex gap-1.5 mb-4">
               {['participants','prizes'].map(t=>(
                 <button key={t} onClick={()=>setActiveTab(t)}
-                  className={`flex-1 py-2 rounded-xl text-sm font-semibold capitalize transition-all ${activeTab===t?'bg-gradient-to-r from-cyan-500 to-purple-500 text-white':'bg-white/[0.07] text-white/50 hover:bg-white/[0.12]'}`}>
+                  className={`flex-1 py-2 rounded-xl text-sm font-semibold capitalize transition-all ${activeTab===t?'bg-accent text-on-accent':'bg-soft text-muted hover:bg-soft'}`}>
                   {t} ({t==='participants'?participants.length:prizes.length})
                 </button>
               ))}
             </div>
             {activeTab==='participants' && (
-              <GlassCard className="mb-4">
+              <Panel className="mb-4">
                 <div className="flex gap-2 mb-3">
                   <input value={nameInput} onChange={e=>setNameInput(e.target.value)} placeholder="Add name"
-                    className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/30 outline-none focus:border-cyan-500/50 text-sm"
+                    className="flex-1 bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm"
                     onKeyDown={e=>e.key==='Enter'&&addName()} />
-                  <GlowButton onClick={addName} size="sm">Add</GlowButton>
+                  <Button onClick={addName} size="sm">Add</Button>
                 </div>
                 <textarea value={bulkInput} onChange={e=>setBulkInput(e.target.value)} rows={3} placeholder="Paste names (comma or newline)"
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/30 mb-2 outline-none focus:border-cyan-500/50 text-sm resize-none" />
-                <GlowButton onClick={addBulk} variant="secondary" size="sm" className="mb-3">Import Bulk</GlowButton>
+                  className="w-full bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted mb-2 focus:border-accent text-sm resize-none" />
+                <Button onClick={addBulk} variant="secondary" size="sm" className="mb-3">Import Bulk</Button>
                 <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                   {participants.map((p,i)=>(
-                    <span key={i} className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.07] text-white/80 text-xs">
-                      {p}<button onClick={()=>setParticipants(participants.filter((_,j)=>j!==i))} className="text-white/30 hover:text-red-400 ml-0.5">x</button>
+                    <span key={i} className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-soft text-muted text-xs">
+                      {p}<button onClick={()=>setParticipants(participants.filter((_,j)=>j!==i))} className="text-muted hover:text-danger ml-0.5">x</button>
                     </span>
                   ))}
                 </div>
-              </GlassCard>
+              </Panel>
             )}
             {activeTab==='prizes' && (
-              <GlassCard className="mb-4">
+              <Panel className="mb-4">
                 <div className="flex gap-2 mb-1">
                   <input value={prizeEmoji} onChange={e=>setPrizeEmoji(e.target.value)} maxLength={2}
-                    className="w-12 bg-white/[0.06] border border-white/10 rounded-xl px-2 py-2 text-center text-lg outline-none" />
+                    className="w-12 bg-soft border border-line rounded-xl px-2 py-2 text-center text-lg " />
                   <input value={prizeName} onChange={e=>setPrizeName(e.target.value)} placeholder="Prize name"
-                    className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-white placeholder-white/30 outline-none focus:border-cyan-500/50 text-sm" />
+                    className="flex-1 bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm" />
                   <input type="number" value={prizeAmount} onChange={e=>setPrizeAmount(Math.max(1,parseInt(e.target.value)||1))} min={1}
-                    className="w-14 bg-white/[0.06] border border-white/10 rounded-xl px-2 py-2 text-white text-center outline-none text-sm" />
-                  <GlowButton onClick={addPrize} size="sm">Add</GlowButton>
+                    className="w-14 bg-soft border border-line rounded-xl px-2 py-2 text-ink text-center text-sm" />
+                  <Button onClick={addPrize} size="sm">Add</Button>
                 </div>
-                <p className="text-white/30 text-xs mb-3">Emoji / Name / Qty</p>
+                <p className="text-muted text-xs mb-3">Emoji / Name / Qty</p>
                 <div className="space-y-1.5 max-h-40 overflow-y-auto">
                   {prizes.map((p,i)=>(
                     <div key={i} className="flex items-center gap-2 text-sm">
                       <span>{p.emoji}</span>
-                      <span className="text-white/80 flex-1">{p.name}</span>
-                      <span className="text-white/40 text-xs">x{p.amount}</span>
-                      <button onClick={()=>setPrizes(prizes.filter((_,j)=>j!==i))} className="text-white/20 hover:text-red-400">x</button>
+                      <span className="text-muted flex-1">{p.name}</span>
+                      <span className="text-muted text-xs">x{p.amount}</span>
+                      <button onClick={()=>setPrizes(prizes.filter((_,j)=>j!==i))} className="text-muted hover:text-danger">x</button>
                     </div>
                   ))}
                 </div>
-              </GlassCard>
+              </Panel>
             )}
-            <GlowButton onClick={startDraw} disabled={!participants.length||!prizes.length} className="w-full" size="lg">
+            <Button onClick={startDraw} disabled={!participants.length||!prizes.length} className="w-full" size="lg">
               Start Lucky Draw!
-            </GlowButton>
+            </Button>
           </>
         )}
         {phase==='drawing' && (
-          <GlassCard className="text-center py-10">
-            <p className="text-white/50 text-sm mb-1 uppercase tracking-widest">Drawing for</p>
-            <p className="text-white text-xl font-bold mb-6">{queueRef.current[currentPrizeIdx]?.emoji} {queueRef.current[currentPrizeIdx]?.name}</p>
-            <div className="text-5xl font-black bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent animate-pulse min-h-16 mb-6">
+          <Panel className="text-center py-10">
+            <p className="text-muted text-sm mb-1 uppercase tracking-widest">Drawing for</p>
+            <p className="text-ink text-xl font-bold mb-6">{queueRef.current[currentPrizeIdx]?.emoji} {queueRef.current[currentPrizeIdx]?.name}</p>
+            <div className="text-5xl font-black text-accent animate-pulse min-h-16 mb-6">
               {drawingName}
             </div>
-            <GlowButton onClick={handleSkipAll} variant="secondary" size="sm">Skip All</GlowButton>
-          </GlassCard>
+            <Button onClick={handleSkipAll} variant="secondary" size="sm">Skip All</Button>
+          </Panel>
         )}
         {phase==='result' && (
           <>
             <EmojiParticles emojis={['tada','confetti','star','trophy']} />
             <div className="space-y-3 mb-5">
               {results.map((r,i)=>(
-                <GlassCard key={i} className="flex items-center gap-3">
+                <Panel key={i} className="flex items-center gap-3">
                   <span className="text-2xl">{r.prize.emoji}</span>
                   <div className="flex-1">
-                    <p className="text-white/50 text-xs">{r.prize.name}</p>
-                    <p className="text-white font-bold">{r.winner}</p>
+                    <p className="text-muted text-xs">{r.prize.name}</p>
+                    <p className="text-ink font-bold">{r.winner}</p>
                   </div>
-                  <span className="text-yellow-400 text-xl">trophy</span>
-                </GlassCard>
+                  <span className="text-warning text-xl">trophy</span>
+                </Panel>
               ))}
             </div>
-            <GlowButton onClick={()=>{setPhase('setup');setResults([])}} variant="secondary" className="w-full">New Draw</GlowButton>
+            <Button onClick={()=>{setPhase('setup');setResults([])}} variant="secondary" className="w-full">New Draw</Button>
           </>
         )}
       </div>
@@ -1343,30 +1315,30 @@ function QRGeneratorScreen({ onBack }) {
     ? `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(url.trim())}&bgcolor=0a0f1e&color=ffffff&margin=20`
     : null
   return (
-    <div className="min-h-screen flex flex-col items-center py-10 px-4"><AnimatedBg />
+    <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
         <BackBtn onBack={onBack} />
-        <Logo /><div className="mt-8" />
-        <GlassCard className="mb-4">
+        <ToolHeading>QR Generator</ToolHeading>
+        <Panel className="mb-4">
           <input value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://..."
-            className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/30 mb-3 outline-none focus:border-cyan-500/50" />
+            className="w-full bg-soft border border-line rounded-xl px-4 py-2.5 text-ink placeholder:text-muted mb-3 focus:border-accent" />
           <input value={label} onChange={e=>setLabel(e.target.value)} placeholder="Label (optional)"
-            className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/30 mb-3 outline-none focus:border-cyan-500/50 text-sm" />
+            className="w-full bg-soft border border-line rounded-xl px-4 py-2.5 text-ink placeholder:text-muted mb-3 focus:border-accent text-sm" />
           <div className="flex gap-2">
             {[200,300,400,600].map(s=>(
               <button key={s} onClick={()=>setSize(s)}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${size===s?'bg-gradient-to-r from-cyan-500 to-purple-500 text-white':'bg-white/[0.07] text-white/50 hover:bg-white/[0.12]'}`}>
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${size===s?'bg-accent text-on-accent':'bg-soft text-muted hover:bg-soft'}`}>
                 {s}px
               </button>
             ))}
           </div>
-        </GlassCard>
+        </Panel>
         {qrSrc && (
-          <GlassCard className="flex flex-col items-center">
-            {label && <p className="text-white font-semibold mb-3">{label}</p>}
+          <Panel className="flex flex-col items-center">
+            {label && <p className="text-ink font-semibold mb-3">{label}</p>}
             <img src={qrSrc} alt="QR Code" className="rounded-xl" style={{width:Math.min(size,280),height:Math.min(size,280)}} />
-            <p className="text-white/30 text-xs mt-3 text-center break-all">{url}</p>
-          </GlassCard>
+            <p className="text-muted text-xs mt-3 text-center break-all">{url}</p>
+          </Panel>
         )}
       </div>
     </div>
@@ -1378,14 +1350,17 @@ export default function App() {
   const [screen, setScreen] = useState(() => new URLSearchParams(window.location.search).has('qna') ? 'qna' : 'welcome')
   const back = () => { window.history.replaceState({}, '', window.location.pathname); setScreen('welcome') }
   return (
-    <div className="text-white">
+    <div>
       {screen==='welcome'      && <WelcomeScreen onSelect={setScreen} />}
       {screen==='host'         && <HostScreen onBack={back} />}
       {screen==='participant'  && <ParticipantJoinScreen onBack={back} />}
       {screen==='timer'        && <TimerScreen onBack={back} />}
       {screen==='poll'         && <PollScreen onBack={back} />}
+      {screen==='poll-join'    && <PollScreen onBack={back} initialMode="join" />}
       {screen==='qna'          && <LiveQuestionsScreen socket={getSocket()} onBack={back} />}
+      {screen==='qna-join'     && <LiveQuestionsScreen socket={getSocket()} onBack={back} guestOnly />}
       {screen==='scoreboard'   && <ScoreboardScreen onBack={back} />}
+      {screen==='scoreboard-watch' && <ScoreboardScreen onBack={back} initialMode="join" />}
       {screen==='spin-wheel'   && <SpinWheelScreen onBack={back} />}
       {screen==='icebreaker'   && <IcebreakerScreen onBack={back} />}
       {screen==='seating'      && <SeatingScreen onBack={back} />}

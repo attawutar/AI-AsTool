@@ -1,4 +1,4 @@
-const CACHE = 'ai-ascend-v2'
+const CACHE = 'ai-ascend-v3'
 
 // On install: cache all pre-fetched assets
 self.addEventListener('install', e => {
@@ -35,6 +35,9 @@ self.addEventListener('fetch', e => {
 
   // Never intercept socket.io or /health
   if (url.pathname.startsWith('/socket.io') || url.pathname === '/health') return
+
+  // Vite serves mutable modules under these paths during local development.
+  if (url.origin === self.location.origin && /^\/(?:src\/|@|node_modules\/)/.test(url.pathname)) return
 
   // Fetch current HTML so installed clients see newly deployed features.
   if (e.request.mode === 'navigate') {
