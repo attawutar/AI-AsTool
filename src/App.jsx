@@ -13,6 +13,14 @@ function getSocket() {
   return _socket
 }
 
+function joinByCode(event, code, onResult) {
+  let active = true
+  getSocket().timeout(8000).emit(event, { code: code.trim().toUpperCase() }, (error, result) => {
+    if (active) onResult(error ? { error: 'Connection timed out. Try again.' } : result)
+  })
+  return () => { active = false }
+}
+
 // ─── useLocalStorage hook ─────────────────────────────────────────────────────
 function useLocalStorage(key, defaultValue) {
   const [value, setValue] = useState(() => {
@@ -87,6 +95,19 @@ function Spinner() {
 
 function BackBtn({ onBack }) {
   return <button type="button" onClick={onBack} className="tool-back">← Back</button>
+}
+
+function JoiningSession({ title, message, onBack }) {
+  return (
+    <main className="mx-auto min-h-screen max-w-sm px-4 py-10">
+      <BackBtn onBack={onBack} />
+      <ToolHeading>{title}</ToolHeading>
+      <Panel className="flex items-center gap-3 text-muted">
+        <Spinner />
+        <p>{message}</p>
+      </Panel>
+    </main>
+  )
 }
 
 function SessionInvite({ activity, code, codeLabel, instruction }) {
@@ -312,6 +333,7 @@ function HostScreen({ onBack }) {
 function ParticipantJoinScreen({ onBack, initialCode = '' }) {
   const socket = getSocket()
   const [code, setCode] = useState(initialCode)
+  const [showRoomCode, setShowRoomCode] = useState(!initialCode)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -323,17 +345,17 @@ function ParticipantJoinScreen({ onBack, initialCode = '' }) {
   useEffect(() => {
     socket.on('room-update', ({ participants: p, groups: g }) => { setParticipants(p); if (g) setGroups(g) })
     socket.on('groups-randomized', ({ groups: g }) => setGroups(g))
-    socket.on('host-left', () => { setError('Host ended the session.'); setJoined(false) })
+    socket.on('host-left', () => { setError('Host ended the session.'); setShowRoomCode(true); setJoined(false) })
     return () => { socket.off('room-update'); socket.off('groups-randomized'); socket.off('host-left') }
   }, [])
 
   const join = () => {
     if (!code.trim() || !name.trim()) return setError('Enter both a code and your name.')
     setLoading(true); setError('')
-    socket.emit('join-room', { roomCode: code.toUpperCase(), name: name.trim() }, ({ success, error: e, groups: g, myGroupIndex: mgi }) => {
+    socket.emit('join-room', { roomCode: code.trim().toUpperCase(), name: name.trim() }, ({ success, error: e, groups: g, myGroupIndex: mgi }) => {
       setLoading(false)
       if (success) { setJoined(true); if (g) { setGroups(g); setMyGroupIndex(mgi ?? -1) } }
-      else setError(e || 'Could not join.')
+      else { setShowRoomCode(true); setError(e || 'Could not join.') }
     })
   }
 
@@ -343,17 +365,24 @@ function ParticipantJoinScreen({ onBack, initialCode = '' }) {
         <BackBtn onBack={onBack} />
         <ToolHeading>Join a group session</ToolHeading>
         <Panel>
-          <label htmlFor="group-code" className="mb-1 block text-sm font-semibold">Room code</label>
-          <input id="group-code" value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={4}
-            autoCapitalize="characters" className="tool-input mb-3 font-mono tracking-widest uppercase" />
-          <label htmlFor="group-name" className="mb-1 block text-sm font-semibold">Your name</label>
-          <input id="group-name" value={name} onChange={e => setName(e.target.value)} maxLength={30}
-            className="tool-input mb-4"
-            onKeyDown={e => e.key === 'Enter' && join()} />
-          {error && <p className="text-danger text-sm mb-3">{error}</p>}
-          <Button onClick={join} disabled={loading} className="w-full">
-            {loading ? <Spinner /> : 'Join →'}
-          </Button>
+          <form onSubmit={e => { e.preventDefault(); if (!loading) join() }}>
+            {showRoomCode ? (
+              <>
+                <label htmlFor="group-code" className="mb-1 block text-sm font-semibold">Room code</label>
+                <input id="group-code" value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={4}
+                  autoCapitalize="characters" className="tool-input mb-3 font-mono tracking-widest uppercase" required />
+              </>
+            ) : <p className="mb-3 text-sm text-muted">Room <span className="font-mono font-semibold">{code}</span></p>}
+            <label htmlFor="group-name" className="mb-1 block text-sm font-semibold">Your name</label>
+            <input id="group-name" value={name} onChange={e => setName(e.target.value)} maxLength={30}
+              autoComplete="name" className="tool-input mb-4" required />
+            {error && <p role="alert" className="text-danger text-sm mb-3">{error}</p>}
+            <Button type="submit" disabled={loading} className="w-full">
+              {loading ? <Spinner /> : 'Join →'}
+            </Button>
+            {!showRoomCode && <Button variant="ghost" size="sm" className="mt-2 w-full" disabled={loading}
+              onClick={() => setShowRoomCode(true)}>Use a different code</Button>}
+          </form>
         </Panel>
       </div>
     </div>
@@ -527,7 +556,7 @@ function TimerScreen({ onBack }) {
 const POLL_COLORS = ['#06b6d4','#8b5cf6','#10b981','#f59e0b']
 
 function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
-  const [mode, setMode] = useState(initialMode)
+  const [mode, setMode] = useState(initialCode ? 'joining' : initialMode)
   const [question, setQuestion] = useState('')
   const [options, setOptions] = useState(['', ''])
   const [pollCode, setPollCode] = useState('')
@@ -544,6 +573,21 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
     s.on('poll-ended', () => setEnded(true))
     return () => { s.off('poll-update'); s.off('poll-ended') }
   }, [])
+
+  useEffect(() => {
+    if (mode !== 'joining') return
+    return joinByCode('join-poll', joinCode, result => {
+      if (result?.success) {
+        const { question, options, votes, voted, total } = result
+        setPollData({ question, options, votes, total: total || 0 })
+        setVoted(Boolean(voted))
+        setMode(voted ? 'voted' : 'voting')
+      } else {
+        setError(result?.error || 'Poll not found')
+        setMode('join')
+      }
+    })
+  }, [mode, joinCode])
 
   const createPoll = () => {
     const opts = options.map(o => o.trim()).filter(Boolean)
@@ -562,12 +606,8 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
 
   const joinPoll = () => {
     if (!joinCode.trim()) return setError('Enter a poll code.')
-    setLoading(true); setError('')
-    getSocket().emit('join-poll', { code: joinCode.toUpperCase() }, ({ success, question: q, options: opts, votes, voted: v, total, error: e }) => {
-      setLoading(false)
-      if (success) { setPollData({ question: q, options: opts, votes, total: total || 0 }); setVoted(v || false); setMode(v ? 'voted' : 'voting') }
-      else setError(e || 'Poll not found')
-    })
+    setError('')
+    setMode('joining')
   }
 
   const submitVote = idx => {
@@ -579,6 +619,8 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
 
   const resetPoll = () => { getSocket().emit('reset-poll', { code: pollCode }); setEnded(false) }
   const endPoll = () => getSocket().emit('end-poll', { code: pollCode })
+
+  if (mode === 'joining') return <JoiningSession title="Live Poll" message="Opening the poll…" onBack={onBack} />
 
   if (mode === 'landing') return (
     <div className="min-h-screen flex flex-col items-center py-10 px-4">
@@ -659,8 +701,8 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
           <label htmlFor="poll-join-code" className="mb-1 block text-sm font-semibold">Poll code</label>
           <input id="poll-join-code" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase())} maxLength={4}
             autoCapitalize="characters" className="tool-input mb-4 font-mono tracking-widest uppercase" />
-          {error && <p className="text-danger text-sm mb-3">{error}</p>}
-          <Button onClick={joinPoll} disabled={loading} className="w-full">{loading ? <Spinner /> : 'Join →'}</Button>
+          {error && <p role="alert" className="text-danger text-sm mb-3">{error}</p>}
+          <Button onClick={joinPoll} className="w-full">Join →</Button>
         </Panel>
       </div>
     </div>
@@ -720,7 +762,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
 
 // ─── Team Scoreboard ──────────────────────────────────────────────────────────
 function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
-  const [mode, setMode] = useState(initialMode)
+  const [mode, setMode] = useState(initialCode ? 'joining' : initialMode)
   const [teamInputs, setTeamInputs] = useState(['','','',''])
   const [sbCode, setSbCode] = useState('')
   const [teams, setTeams] = useState([])
@@ -734,6 +776,19 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
     return () => s.off('scoreboard-update')
   }, [])
 
+  useEffect(() => {
+    if (mode !== 'joining') return
+    return joinByCode('join-scoreboard', joinCode, result => {
+      if (result?.success) {
+        setTeams(result.teams)
+        setMode('watching')
+      } else {
+        setError(result?.error || 'Scoreboard not found')
+        setMode('join')
+      }
+    })
+  }, [mode, joinCode])
+
   const createSb = () => {
     const valid = teamInputs.map(t => t.trim()).filter(Boolean)
     if (valid.length < 2) return setError('Add at least 2 teams.')
@@ -746,13 +801,9 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
   }
 
   const joinSb = () => {
-    if (!joinCode.trim()) return setError('Enter a code.')
-    setLoading(true); setError('')
-    getSocket().emit('join-scoreboard', { code: joinCode.toUpperCase() }, ({ success, teams: t, error: e }) => {
-      setLoading(false)
-      if (success) { setTeams(t); setMode('watching') }
-      else setError(e || 'Not found')
-    })
+    if (!joinCode.trim()) return setError('Enter a scoreboard code.')
+    setError('')
+    setMode('joining')
   }
 
   const updateScore = (idx, delta) => getSocket().emit('update-score', { code: sbCode, teamIndex: idx, delta })
@@ -761,6 +812,8 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
   const sorted = [...teams].map((t,i) => ({...t,origIdx:i})).sort((a,b) => b.score - a.score)
   const rankColor = r => ['text-warning','text-muted','text-warning'][r] || 'text-muted'
   const rankBadge = r => ['🥇','🥈','🥉'][r] || `#${r+1}`
+
+  if (mode === 'joining') return <JoiningSession title="Team Scoreboard" message="Opening the live scoreboard…" onBack={onBack} />
 
   if (mode === 'landing') return (
     <div className="min-h-screen flex flex-col items-center py-10 px-4">
@@ -833,8 +886,8 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
           <label htmlFor="scoreboard-join-code" className="mb-1 block text-sm font-semibold">Scoreboard code</label>
           <input id="scoreboard-join-code" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase())} maxLength={4}
             autoCapitalize="characters" className="tool-input mb-4 font-mono tracking-widest uppercase" />
-          {error && <p className="text-danger text-sm mb-3">{error}</p>}
-          <Button onClick={joinSb} disabled={loading} className="w-full">{loading ? <Spinner /> : 'Watch →'}</Button>
+          {error && <p role="alert" className="text-danger text-sm mb-3">{error}</p>}
+          <Button onClick={joinSb} className="w-full">Watch →</Button>
         </Panel>
       </div>
     </div>
