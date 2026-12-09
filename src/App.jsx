@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { io } from 'socket.io-client'
 import PDFToolsScreen from './PDFTools'
 import LiveQuestionsScreen from './LiveQuestions'
+import SessionQr, { sessionLink } from './SessionQr'
 
 // ─── Socket singleton ─────────────────────────────────────────────────────────
 let _socket = null
@@ -88,12 +89,21 @@ function BackBtn({ onBack }) {
   return <button type="button" onClick={onBack} className="tool-back">← Back</button>
 }
 
-function CodeDisplay({ code }) {
+function SessionInvite({ activity, code, codeLabel, instruction }) {
+  const link = sessionLink(activity, code)
   return (
-    <div className="text-center">
-      <p className="mb-1 text-sm font-semibold text-muted">Room code</p>
-      <div className="font-mono text-4xl font-bold tracking-widest text-accent sm:text-5xl">{code}</div>
-    </div>
+    <Panel className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+      <SessionQr link={link} alt={`QR code. ${instruction}`} />
+      <div className="min-w-0 flex-1 basis-36">
+        <p className="text-base font-bold">{instruction}</p>
+        <p className="mt-2 text-sm text-muted">{codeLabel}</p>
+        <p className="font-mono text-3xl font-bold tracking-widest text-accent">{code}</p>
+        <a href={link} target="_blank" rel="noreferrer"
+          className="mt-2 inline-block text-sm font-semibold text-accent underline underline-offset-2">
+          Open participant link <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </Panel>
   )
 }
 
@@ -248,10 +258,7 @@ function HostScreen({ onBack }) {
 
         {phase === 'lobby' && (
           <>
-            <Panel className="mb-4 text-center">
-              <CodeDisplay code={roomCode} />
-              <p className="text-muted text-xs mt-2">Participants visit this URL and enter the code</p>
-            </Panel>
+            <SessionInvite activity="group" code={roomCode} codeLabel="Room code" instruction="Scan to join a group" />
             <Panel className="mb-4">
               <p className="text-muted text-xs uppercase tracking-widest mb-2">Participants ({participants.length})</p>
               {participants.length === 0
@@ -302,9 +309,9 @@ function HostScreen({ onBack }) {
 }
 
 // ─── Group Randomizer: Participant ────────────────────────────────────────────
-function ParticipantJoinScreen({ onBack }) {
+function ParticipantJoinScreen({ onBack, initialCode = '' }) {
   const socket = getSocket()
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(initialCode)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -519,14 +526,14 @@ function TimerScreen({ onBack }) {
 // ─── Live Poll ────────────────────────────────────────────────────────────────
 const POLL_COLORS = ['#06b6d4','#8b5cf6','#10b981','#f59e0b']
 
-function PollScreen({ onBack, initialMode = 'landing' }) {
+function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
   const [mode, setMode] = useState(initialMode)
   const [question, setQuestion] = useState('')
   const [options, setOptions] = useState(['', ''])
   const [pollCode, setPollCode] = useState('')
   const [pollData, setPollData] = useState(null)
   const [voted, setVoted] = useState(false)
-  const [joinCode, setJoinCode] = useState('')
+  const [joinCode, setJoinCode] = useState(initialCode)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [ended, setEnded] = useState(false)
@@ -544,8 +551,12 @@ function PollScreen({ onBack, initialMode = 'landing' }) {
     setLoading(true); setError('')
     getSocket().emit('create-poll', { question: question.trim(), options: opts }, ({ success, code, error: e }) => {
       setLoading(false)
-      if (success) { setPollCode(code); setPollData({ question: question.trim(), options: opts, votes: new Array(opts.length).fill(0), total: 0 }); setMode('hosting') }
-      else setError(e || 'Failed to create poll')
+      if (success) {
+        setPollCode(code)
+        setPollData({ question: question.trim(), options: opts, votes: new Array(opts.length).fill(0), total: 0 })
+        setEnded(false)
+        setMode('hosting')
+      } else setError(e || 'Failed to create poll')
     })
   }
 
@@ -614,10 +625,7 @@ function PollScreen({ onBack, initialMode = 'landing' }) {
       <div className="w-full max-w-md">
         <BackBtn onBack={() => { endPoll(); setMode('landing') }} />
         <ToolHeading>Live Poll</ToolHeading>
-        <Panel className="mb-4 text-center">
-          <CodeDisplay code={pollCode} />
-          <p className="text-muted text-xs mt-1">Participants open app → "Live Poll" → "Join a Poll"</p>
-        </Panel>
+        {!ended && <SessionInvite activity="poll" code={pollCode} codeLabel="Poll code" instruction="Scan to vote" />}
         <Panel className="mb-4">
           <p className="text-ink font-semibold mb-1">{pollData.question}</p>
           <p className="text-muted text-xs mb-4">{pollData.total} vote{pollData.total!==1?'s':''} · {ended ? 'Poll ended' : 'Live'}</p>
@@ -711,12 +719,12 @@ function PollScreen({ onBack, initialMode = 'landing' }) {
 }
 
 // ─── Team Scoreboard ──────────────────────────────────────────────────────────
-function ScoreboardScreen({ onBack, initialMode = 'landing' }) {
+function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
   const [mode, setMode] = useState(initialMode)
   const [teamInputs, setTeamInputs] = useState(['','','',''])
   const [sbCode, setSbCode] = useState('')
   const [teams, setTeams] = useState([])
-  const [joinCode, setJoinCode] = useState('')
+  const [joinCode, setJoinCode] = useState(initialCode)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -796,10 +804,7 @@ function ScoreboardScreen({ onBack, initialMode = 'landing' }) {
       <div className="w-full max-w-md">
         <BackBtn onBack={() => setMode('landing')} />
         <ToolHeading>Team Scoreboard</ToolHeading>
-        <Panel className="mb-4 text-center">
-          <CodeDisplay code={sbCode} />
-          <p className="text-muted text-xs mt-1">Participants open app → "Team Scoreboard" → "Watch Live"</p>
-        </Panel>
+        <SessionInvite activity="scoreboard" code={sbCode} codeLabel="Scoreboard code" instruction="Scan to watch the scores" />
         <div className="space-y-2 mb-4">
           {sorted.map((team, rank) => (
             <Panel key={team.origIdx} className={`flex items-center gap-3 py-3 ${rank===0?'border-warning/20':''}`}>
@@ -1346,21 +1351,34 @@ function QRGeneratorScreen({ onBack }) {
 }
 
 // ─── Root App ─────────────────────────────────────────────────────────────────
+const joinRoutes = [
+  ['qna', 'qna'],
+  ['group', 'participant'],
+  ['poll', 'poll-join'],
+  ['scoreboard', 'scoreboard-watch'],
+]
+
+function linkedCode(params, activity) {
+  const code = params.get(activity)?.trim().toUpperCase() ?? ''
+  return /^[A-Z0-9]{4}$/.test(code) ? code : ''
+}
+
 export default function App() {
-  const [screen, setScreen] = useState(() => new URLSearchParams(window.location.search).has('qna') ? 'qna' : 'welcome')
+  const params = new URLSearchParams(window.location.search)
+  const [screen, setScreen] = useState(() => joinRoutes.find(([activity]) => params.has(activity))?.[1] ?? 'welcome')
   const back = () => { window.history.replaceState({}, '', window.location.pathname); setScreen('welcome') }
   return (
     <div>
       {screen==='welcome'      && <WelcomeScreen onSelect={setScreen} />}
       {screen==='host'         && <HostScreen onBack={back} />}
-      {screen==='participant'  && <ParticipantJoinScreen onBack={back} />}
+      {screen==='participant'  && <ParticipantJoinScreen onBack={back} initialCode={linkedCode(params, 'group')} />}
       {screen==='timer'        && <TimerScreen onBack={back} />}
       {screen==='poll'         && <PollScreen onBack={back} />}
-      {screen==='poll-join'    && <PollScreen onBack={back} initialMode="join" />}
+      {screen==='poll-join'    && <PollScreen onBack={back} initialMode="join" initialCode={linkedCode(params, 'poll')} />}
       {screen==='qna'          && <LiveQuestionsScreen socket={getSocket()} onBack={back} />}
       {screen==='qna-join'     && <LiveQuestionsScreen socket={getSocket()} onBack={back} guestOnly />}
       {screen==='scoreboard'   && <ScoreboardScreen onBack={back} />}
-      {screen==='scoreboard-watch' && <ScoreboardScreen onBack={back} initialMode="join" />}
+      {screen==='scoreboard-watch' && <ScoreboardScreen onBack={back} initialMode="join" initialCode={linkedCode(params, 'scoreboard')} />}
       {screen==='spin-wheel'   && <SpinWheelScreen onBack={back} />}
       {screen==='icebreaker'   && <IcebreakerScreen onBack={back} />}
       {screen==='seating'      && <SeatingScreen onBack={back} />}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import SessionQr, { sessionLink } from './SessionQr'
 
 const button = 'tool-button tool-button--primary px-5'
 const input = 'tool-input'
@@ -32,7 +33,7 @@ export default function LiveQuestionsScreen({ socket, onBack, guestOnly = false 
   const [busy, setBusy] = useState(false)
   const [presenting, setPresenting] = useState(params.has('display'))
   const pendingQuestion = useRef(null)
-  const guestUrl = code ? `${window.location.origin}${window.location.pathname}?qna=${encodeURIComponent(code)}` : ''
+  const guestUrl = code ? sessionLink('qna', code) : ''
 
   useEffect(() => {
     let active = true
@@ -93,9 +94,7 @@ export default function LiveQuestionsScreen({ socket, onBack, guestOnly = false 
   const invite = code && (
     <div className={presenting ? 'stage-invite' : 'tool-panel'}>
       <div className="flex flex-wrap items-center gap-4">
-        <img src={`https://api.qrserver.com/v1/create-qr-code/?size=${presenting ? 240 : 160}&data=${encodeURIComponent(guestUrl)}`}
-          alt="Scan to ask a question" width={presenting ? 160 : 104} height={presenting ? 160 : 104}
-          className="rounded-lg bg-white p-2" />
+        <SessionQr link={guestUrl} alt="Scan to ask a question" size={presenting ? 160 : 104} />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-muted">Scan to ask or enter code</p>
           <p className="break-all font-mono text-3xl font-bold tracking-wider text-accent sm:text-4xl">{code}</p>
