@@ -16,7 +16,7 @@ require('./questions')(io);
 
 // ─── In-memory room store ───────────────────────────────────────────────────
 const rooms = new Map();
-const polls = new Map();       // pollCode → { hostId, question, options, votes, voters, active }
+const polls = new Map();
 const scoreboards = new Map(); // sbCode  → { hostId, teams: [{name, score}] }
 
 function generateRoomCode() {
@@ -24,6 +24,19 @@ function generateRoomCode() {
   let code = '';
   for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
   return code;
+}
+
+function randomPollNickname() {
+  const adjectives = ['Dizzy', 'Disco', 'Sleepy', 'Sneaky', 'Wobbly', 'Fancy', 'Turbo', 'Grumpy'];
+  const nouns = ['Pancake', 'Penguin', 'Pickle', 'Noodle', 'Waffle', 'Duck', 'Potato', 'Taco'];
+  const adjective = adjectives[Math.floor(Math.random() * adjectives.length)];
+  const noun = nouns[Math.floor(Math.random() * nouns.length)];
+  return `${adjective} ${noun}`;
+}
+
+function sendPollParticipants(poll) {
+  const participants = Array.from(poll.participants, ([id, { nickname }]) => ({ id, nickname }));
+  io.to(poll.hostId).emit('poll-participants', { code: poll.code, participants });
 }
 
 function shuffle(arr) {
@@ -136,13 +149,21 @@ io.on('connection', (socket) => {
   });
 
   // ─── Poll events ─────────────────────────────────────────────────────────
+  socket.on('disconnecting', () => {
+    for (const room of socket.rooms) {
+      if (!room.startsWith('poll_')) continue;
+      const poll = polls.get(room.slice(5));
+      if (poll?.participants.delete(socket.id)) sendPollParticipants(poll);
+    }
+  });
+
   socket.on('create-poll', ({ question, options }, cb) => {
     if (!question?.trim() || !Array.isArray(options) || options.length < 2)
       return cb?.({ success: false, error: 'Need a question and at least 2 options' });
     let code, tries = 0;
     do { code = generateRoomCode(); tries++; } while (polls.has(code) && tries < 100);
     const opts = options.map(o => o.trim()).filter(Boolean);
-    const poll = { code, hostId: socket.id, question: question.trim(), options: opts, votes: new Array(opts.length).fill(0), voters: new Set(), active: true };
+    const poll = { code, hostId: socket.id, question: question.trim(), options: opts, votes: new Array(opts.length).fill(0), voters: new Set(), participants: new Map(), active: true };
     polls.set(code, poll);
     socket.join('poll_' + code);
     socket.data.pollCode = code;
@@ -150,12 +171,40 @@ io.on('connection', (socket) => {
     cb?.({ success: true, code });
   });
 
-  socket.on('join-poll', ({ code }, cb) => {
-    const poll = polls.get((code || '').toUpperCase());
+  socket.on('join-poll', (payload, cb) => {
+    const { code } = payload || {};
+    const poll = typeof code === 'string' ? polls.get(code.toUpperCase()) : null;
     if (!poll) return cb?.({ success: false, error: 'Poll not found' });
     if (!poll.active) return cb?.({ success: false, error: 'Poll has ended' });
     socket.join('poll_' + poll.code);
-    cb?.({ success: true, question: poll.question, options: poll.options, votes: poll.votes, voted: poll.voters.has(socket.id), total: poll.voters.size });
+    if (!poll.participants.has(socket.id)) {
+      const defaultNickname = randomPollNickname();
+      poll.participants.set(socket.id, { defaultNickname, nickname: defaultNickname });
+      sendPollParticipants(poll);
+    }
+    const { nickname } = poll.participants.get(socket.id);
+    cb?.({ success: true, question: poll.question, options: poll.options, votes: poll.votes, voted: poll.voters.has(socket.id), total: poll.voters.size, nickname });
+  });
+
+  socket.on('set-poll-nickname', (payload, cb) => {
+    const { code, nickname } = payload || {};
+    const poll = typeof code === 'string' ? polls.get(code.toUpperCase()) : null;
+    const participant = poll?.participants.get(socket.id);
+    if (!poll?.active || !participant) return cb?.({ success: false, error: 'Poll not available' });
+    if (typeof nickname !== 'string' || nickname.length > 30) {
+      return cb?.({ success: false, error: 'Use 30 characters or fewer.' });
+    }
+    participant.nickname = nickname.trim() || participant.defaultNickname;
+    sendPollParticipants(poll);
+    cb?.({ success: true, nickname: participant.nickname });
+  });
+
+  socket.on('react-to-poll', (payload) => {
+    const { code } = payload || {};
+    const poll = typeof code === 'string' ? polls.get(code.toUpperCase()) : null;
+    const participant = poll?.participants.get(socket.id);
+    if (!poll?.active || !participant || poll.hostId === socket.id) return;
+    io.to(poll.hostId).emit('poll-reaction', { code: poll.code, nickname: participant.nickname });
   });
 
   socket.on('submit-vote', ({ code, optionIndex }, cb) => {
@@ -165,7 +214,7 @@ io.on('connection', (socket) => {
     if (optionIndex < 0 || optionIndex >= poll.options.length) return cb?.({ success: false });
     poll.votes[optionIndex]++;
     poll.voters.add(socket.id);
-    io.to('poll_' + poll.code).emit('poll-update', { votes: poll.votes, total: poll.voters.size });
+    io.to('poll_' + poll.code).emit('poll-update', { code: poll.code, votes: poll.votes, total: poll.voters.size });
     cb?.({ success: true });
   });
 
@@ -175,14 +224,14 @@ io.on('connection', (socket) => {
     poll.votes = new Array(poll.options.length).fill(0);
     poll.voters.clear();
     poll.active = true;
-    io.to('poll_' + code).emit('poll-update', { votes: poll.votes, total: 0 });
+    io.to('poll_' + code).emit('poll-update', { code, votes: poll.votes, total: 0, reset: true });
   });
 
   socket.on('end-poll', ({ code }) => {
     const poll = polls.get(code);
     if (!poll || poll.hostId !== socket.id) return;
     poll.active = false;
-    io.to('poll_' + code).emit('poll-ended');
+    io.to('poll_' + code).emit('poll-ended', { code });
   });
 
   // ─── Scoreboard events ───────────────────────────────────────────────────

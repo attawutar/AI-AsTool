@@ -561,26 +561,59 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
   const [options, setOptions] = useState(['', ''])
   const [pollCode, setPollCode] = useState('')
   const [pollData, setPollData] = useState(null)
-  const [voted, setVoted] = useState(false)
   const [joinCode, setJoinCode] = useState(initialCode)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [ended, setEnded] = useState(false)
+  const [nickname, setNickname] = useState('')
+  const [nicknameDraft, setNicknameDraft] = useState('')
+  const [nicknameError, setNicknameError] = useState('')
+  const [savingNickname, setSavingNickname] = useState(false)
+  const [participants, setParticipants] = useState([])
+  const [reactions, setReactions] = useState({ total: 0, pops: [] })
+  const activeCode = mode === 'hosting' ? pollCode : joinCode
 
   useEffect(() => {
     const s = getSocket()
-    s.on('poll-update', ({ votes, total }) => setPollData(d => d ? { ...d, votes, total } : d))
-    s.on('poll-ended', () => setEnded(true))
-    return () => { s.off('poll-update'); s.off('poll-ended') }
-  }, [])
+    const update = ({ code, votes, total, reset }) => {
+      if (code !== activeCode) return
+      setPollData(d => d ? { ...d, votes, total } : d)
+      if (reset) {
+        setEnded(false)
+        setMode(current => current === 'voted' ? 'voting' : current)
+      }
+    }
+    const end = ({ code }) => { if (code === activeCode) setEnded(true) }
+    const showParticipants = ({ code, participants }) => {
+      if (code === activeCode) setParticipants(participants)
+    }
+    const popReaction = ({ code, nickname }) => {
+      if (code !== activeCode) return
+      setReactions(({ total, pops }) => ({
+        total: total + 1,
+        pops: [...pops.slice(-3), { id: total + 1, nickname }],
+      }))
+    }
+    s.on('poll-update', update)
+    s.on('poll-ended', end)
+    s.on('poll-participants', showParticipants)
+    s.on('poll-reaction', popReaction)
+    return () => {
+      s.off('poll-update', update)
+      s.off('poll-ended', end)
+      s.off('poll-participants', showParticipants)
+      s.off('poll-reaction', popReaction)
+    }
+  }, [activeCode])
 
   useEffect(() => {
     if (mode !== 'joining') return
     return joinByCode('join-poll', joinCode, result => {
       if (result?.success) {
-        const { question, options, votes, voted, total } = result
+        const { question, options, votes, voted, total, nickname } = result
         setPollData({ question, options, votes, total: total || 0 })
-        setVoted(Boolean(voted))
+        setNickname(nickname)
+        setNicknameDraft(nickname)
         setMode(voted ? 'voted' : 'voting')
       } else {
         setError(result?.error || 'Poll not found')
@@ -598,6 +631,8 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
       if (success) {
         setPollCode(code)
         setPollData({ question: question.trim(), options: opts, votes: new Array(opts.length).fill(0), total: 0 })
+        setParticipants([])
+        setReactions({ total: 0, pops: [] })
         setEnded(false)
         setMode('hosting')
       } else setError(e || 'Failed to create poll')
@@ -612,10 +647,48 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
 
   const submitVote = idx => {
     getSocket().emit('submit-vote', { code: joinCode.toUpperCase(), optionIndex: idx }, ({ success, error: e }) => {
-      if (success) { setVoted(true); setMode('voted') }
+      if (success) setMode('voted')
       else setError(e || 'Could not submit vote')
     })
   }
+
+  const saveNickname = event => {
+    event.preventDefault()
+    if (savingNickname || nicknameDraft === nickname) return
+    setSavingNickname(true)
+    setNicknameError('')
+    getSocket().timeout(8000).emit('set-poll-nickname', { code: joinCode, nickname: nicknameDraft }, (err, result) => {
+      setSavingNickname(false)
+      if (!err && result?.success) {
+        setNickname(result.nickname)
+        setNicknameDraft(result.nickname)
+      } else setNicknameError(result?.error || 'Could not save your nickname. Try again.')
+    })
+  }
+
+  const clap = () => {
+    const socket = getSocket()
+    if (socket.connected) socket.emit('react-to-poll', { code: joinCode })
+  }
+
+  const participantControls = !ended && (
+    <Panel className="mt-4 space-y-4">
+      <form onSubmit={saveNickname}>
+        <label htmlFor="poll-nickname" className="mb-1 block text-sm font-semibold">Nickname</label>
+        <div className="flex items-center gap-2">
+          <input id="poll-nickname" className="tool-input min-w-0" value={nicknameDraft} maxLength={30}
+            onChange={event => setNicknameDraft(event.target.value)} disabled={savingNickname}
+            aria-describedby="poll-nickname-help" />
+          <Button type="submit" variant="secondary" disabled={savingNickname || nicknameDraft === nickname}>Save</Button>
+        </div>
+        <p id="poll-nickname-help" className="mt-1 text-xs text-muted">Shown on the host screen.</p>
+        {nicknameError && <p role="alert" className="mt-1 text-sm text-danger">{nicknameError}</p>}
+      </form>
+      <Button variant="secondary" onClick={clap} className="w-full min-h-11 touch-manipulation motion-safe:active:scale-[.98]">
+        <span aria-hidden="true">👏</span> Clap
+      </Button>
+    </Panel>
+  )
 
   const resetPoll = () => { getSocket().emit('reset-poll', { code: pollCode }); setEnded(false) }
   const endPoll = () => getSocket().emit('end-poll', { code: pollCode })
@@ -667,6 +740,20 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
       <div className="w-full max-w-md">
         <BackBtn onBack={() => { endPoll(); setMode('landing') }} />
         <ToolHeading>Live Poll</ToolHeading>
+        <Panel className="mb-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Live reactions</h2>
+            <span className="text-sm tabular-nums text-muted">{reactions.total} {reactions.total === 1 ? 'clap' : 'claps'}</span>
+          </div>
+          <div className="mt-2 flex h-8 items-center gap-1.5 overflow-hidden" aria-hidden="true">
+            {reactions.pops.map(({ id, nickname }) => (
+              <span key={id} className="poll-reaction-pop min-w-0 shrink truncate rounded-full bg-highlight px-2 py-1 text-xs font-semibold text-ink"
+                onAnimationEnd={() => setReactions(current => ({ ...current, pops: current.pops.filter(pop => pop.id !== id) }))}>
+                👏 {nickname}
+              </span>
+            ))}
+          </div>
+        </Panel>
         {!ended && <SessionInvite activity="poll" code={pollCode} codeLabel="Poll code" instruction="Scan to vote" />}
         <Panel className="mb-4">
           <p className="text-ink font-semibold mb-1">{pollData.question}</p>
@@ -683,6 +770,16 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
               </div>
             </div>
           ))}
+        </Panel>
+        <Panel className="mb-4">
+          <h2 className="font-semibold">Participants <span className="text-sm tabular-nums text-muted">({participants.length})</span></h2>
+          {participants.length ? (
+            <ul className="mt-3 flex max-h-32 flex-wrap gap-2 overflow-auto">
+              {participants.map(({ id, nickname }) => (
+                <li key={id} className="max-w-full break-words rounded-lg bg-soft px-2 py-1 text-sm text-ink">{nickname}</li>
+              ))}
+            </ul>
+          ) : <p className="mt-1 text-sm text-muted">Waiting for participants to join…</p>}
         </Panel>
         <div className="flex gap-3">
           <Button onClick={resetPoll} variant="secondary" className="flex-1">↩ Reset Votes</Button>
@@ -714,10 +811,10 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
         <ToolHeading>Live Poll</ToolHeading>
         <Panel>
           <p className="text-ink font-bold text-lg mb-5">{pollData.question}</p>
-          {error && <p className="text-danger text-sm mb-3">{error}</p>}
+          {(error || ended) && <p role="alert" className="text-danger text-sm mb-3">{ended ? 'Poll has ended.' : error}</p>}
           <div className="space-y-3">
             {pollData.options.map((opt,i) => (
-              <button key={i} onClick={() => submitVote(i)}
+              <button key={i} onClick={() => submitVote(i)} disabled={ended}
                 className="w-full py-3 px-4 rounded-xl border border-line bg-soft hover:bg-soft text-ink text-left transition-all hover:border-accent/30">
                 <span className="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold mr-3 text-ink" style={{background:POLL_COLORS[i]}}>{i+1}</span>
                 {opt}
@@ -725,6 +822,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
             ))}
           </div>
         </Panel>
+        {participantControls}
       </div>
     </div>
   )
@@ -735,7 +833,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
         <ToolHeading>Live Poll</ToolHeading>
         <Panel className="mb-4 text-center border-success/30">
           <p className="text-success text-2xl font-black">✓ Vote cast!</p>
-          <p className="text-muted text-sm mt-1">Watch live results below</p>
+          <p className="text-muted text-sm mt-1">{ended ? 'Poll has ended.' : 'Watch live results below'}</p>
         </Panel>
         <Panel>
           <p className="text-ink font-semibold mb-1">{pollData.question}</p>
@@ -753,6 +851,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
             </div>
           ))}
         </Panel>
+        {participantControls}
       </div>
     </div>
   )

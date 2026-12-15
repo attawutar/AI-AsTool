@@ -141,10 +141,26 @@
   }
 }
 
+.poll-reaction-pop {
+  --reaction-offset: 0.5rem;
+  animation: poll-reaction-pop 1.8s both;
+}
+
+@keyframes poll-reaction-pop {
+  0% { opacity: 0; transform: translateY(var(--reaction-offset)); }
+  12%, 78% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .poll-reaction-pop {
+    --reaction-offset: 0px;
+    animation-duration: 1.8s !important;
   }
 }
