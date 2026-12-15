@@ -141,15 +141,75 @@
   }
 }
 
-.poll-reaction-pop {
-  --reaction-offset: 0.5rem;
-  animation: poll-reaction-pop 1.8s both;
+.poll-reaction-flight {
+  --reaction-inset: calc(0.375rem + var(--reaction-lane) * 0.375rem);
+  --reaction-travel: clamp(7rem, 28vh, 12rem);
+  --reaction-drift: 0.75rem;
+  position: absolute;
+  inset-block-end: clamp(1rem, 5vh, 3rem);
+  inset-inline-start: var(--reaction-inset);
+  inline-size: 5.75rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.125rem;
+  animation: poll-reaction-float 2.5s both;
 }
 
-@keyframes poll-reaction-pop {
-  0% { opacity: 0; transform: translateY(var(--reaction-offset)); }
-  12%, 78% { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; }
+.poll-reaction-flight[data-side='right'] {
+  --reaction-drift: -0.75rem;
+  inset-inline-start: auto;
+  inset-inline-end: var(--reaction-inset);
+}
+
+.poll-reaction-bubble {
+  @apply relative grid size-12 place-items-center rounded-full border border-accent/20 bg-highlight text-2xl shadow-sm;
+  animation: poll-reaction-shell 2.5s both;
+}
+
+.poll-reaction-bubble::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgb(var(--accent) / 0.45);
+  border-radius: 50%;
+  content: '';
+  animation: poll-reaction-ring 2.5s both;
+}
+
+@media (min-width: 52rem) {
+  .poll-reaction-flight {
+    --reaction-inset: min(calc((100% - 28rem) / 2 - 8.5rem), calc(5vw + var(--reaction-lane) * 4vw));
+    --reaction-travel: clamp(13rem, 52vh, 36rem);
+    inline-size: 7.5rem;
+  }
+
+  .poll-reaction-bubble {
+    @apply size-16 text-3xl;
+  }
+}
+
+@keyframes poll-reaction-float {
+  0% { opacity: 0; transform: translate(0, 1rem); }
+  9%, 83% { opacity: 1; }
+  65% { transform: translate(var(--reaction-drift), calc(var(--reaction-travel) * var(--reaction-height) * -0.72)); }
+  100% { opacity: 0; transform: translate(0, calc(var(--reaction-travel) * var(--reaction-height) * -1)); }
+}
+
+@keyframes poll-reaction-shell {
+  0% { scale: 0.65; }
+  12%, 83% { scale: 1; opacity: 1; }
+  92% { scale: 1.18; opacity: 0.65; }
+  100% { scale: 1.3; opacity: 0; }
+}
+
+@keyframes poll-reaction-ring {
+  0%, 82% { opacity: 0; scale: 0.9; }
+  87% { opacity: 1; }
+  100% { opacity: 0; scale: 1.55; }
+}
+
+@keyframes poll-reaction-fade {
+  0%, 100% { opacity: 0; }
+  10%, 82% { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -159,8 +219,17 @@
     transition-duration: 0.01ms !important;
   }
 
-  .poll-reaction-pop {
-    --reaction-offset: 0px;
-    animation-duration: 1.8s !important;
+  .poll-reaction-flight {
+    animation-name: poll-reaction-fade;
+    animation-duration: 1.5s !important;
+  }
+
+  .poll-reaction-bubble,
+  .poll-reaction-bubble::after {
+    animation: none;
+  }
+
+  .poll-reaction-bubble::after {
+    display: none;
   }
 }

@@ -598,7 +598,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
       if (!choice) return
       setReactions(({ total, pops }) => ({
         total: total + 1,
-        pops: [...pops.slice(-3), { id: total + 1, nickname, emoji: choice.emoji }],
+        pops: [...pops.slice(-19), { id: total + 1, nickname, emoji: choice.emoji }],
       }))
     }
     s.on('poll-update', update)
@@ -758,15 +758,26 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
             <h2 className="font-semibold">Live reactions</h2>
             <span className="text-sm tabular-nums text-muted">{reactions.total} {reactions.total === 1 ? 'reaction' : 'reactions'}</span>
           </div>
-          <div className="mt-2 flex h-8 items-center gap-1.5 overflow-hidden" aria-hidden="true">
-            {reactions.pops.map(({ id, nickname, emoji }) => (
-              <span key={id} className="poll-reaction-pop min-w-0 shrink truncate rounded-full bg-highlight px-2 py-1 text-xs font-semibold text-ink"
-                onAnimationEnd={() => setReactions(current => ({ ...current, pops: current.pops.filter(pop => pop.id !== id) }))}>
-                {emoji} {nickname}
-              </span>
-            ))}
-          </div>
         </Panel>
+        <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden" aria-hidden="true">
+          {reactions.pops.map(({ id, nickname, emoji }) => {
+            const lane = Math.floor((id - 1) / 2) % 4
+            return (
+              <div key={id} className="poll-reaction-flight" data-side={id % 2 ? 'left' : 'right'}
+                style={{ '--reaction-lane': lane, '--reaction-height': 0.76 + lane * 0.08 }}
+                onAnimationEnd={event => {
+                  if (event.target === event.currentTarget) {
+                    setReactions(current => ({ ...current, pops: current.pops.filter(pop => pop.id !== id) }))
+                  }
+                }}>
+                <span className="poll-reaction-bubble">{emoji}</span>
+                <span className="line-clamp-2 max-w-full break-words rounded-xl bg-surface px-2 py-0.5 text-center text-xs font-semibold text-ink shadow-sm">
+                  {nickname}
+                </span>
+              </div>
+            )
+          })}
+        </div>
         {!ended && <SessionInvite activity="poll" code={pollCode} codeLabel="Poll code" instruction="Scan to vote" />}
         <Panel className="mb-4">
           <p className="text-ink font-semibold mb-1">{pollData.question}</p>
