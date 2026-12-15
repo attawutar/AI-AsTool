@@ -17,6 +17,7 @@ require('./questions')(io);
 // ─── In-memory room store ───────────────────────────────────────────────────
 const rooms = new Map();
 const polls = new Map();
+const pollReactions = new Set(['clap', 'heart', 'laugh']);
 const scoreboards = new Map(); // sbCode  → { hostId, teams: [{name, score}] }
 
 function generateRoomCode() {
@@ -200,11 +201,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('react-to-poll', (payload) => {
-    const { code } = payload || {};
+    const { code, reaction = 'clap' } = payload || {};
+    if (!pollReactions.has(reaction)) return;
     const poll = typeof code === 'string' ? polls.get(code.toUpperCase()) : null;
     const participant = poll?.participants.get(socket.id);
     if (!poll?.active || !participant || poll.hostId === socket.id) return;
-    io.to(poll.hostId).emit('poll-reaction', { code: poll.code, nickname: participant.nickname });
+    io.to(poll.hostId).emit('poll-reaction', { code: poll.code, nickname: participant.nickname, reaction });
   });
 
   socket.on('submit-vote', ({ code, optionIndex }, cb) => {

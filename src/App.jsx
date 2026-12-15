@@ -554,6 +554,11 @@ function TimerScreen({ onBack }) {
 
 // ─── Live Poll ────────────────────────────────────────────────────────────────
 const POLL_COLORS = ['#06b6d4','#8b5cf6','#10b981','#f59e0b']
+const POLL_REACTIONS = [
+  { id: 'clap', emoji: '👏', label: 'Clap' },
+  { id: 'heart', emoji: '❤️', label: 'Heart' },
+  { id: 'laugh', emoji: '😂', label: 'Laugh' },
+]
 
 function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
   const [mode, setMode] = useState(initialCode ? 'joining' : initialMode)
@@ -587,11 +592,13 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
     const showParticipants = ({ code, participants }) => {
       if (code === activeCode) setParticipants(participants)
     }
-    const popReaction = ({ code, nickname }) => {
+    const popReaction = ({ code, nickname, reaction = 'clap' }) => {
       if (code !== activeCode) return
+      const choice = POLL_REACTIONS.find(({ id }) => id === reaction)
+      if (!choice) return
       setReactions(({ total, pops }) => ({
         total: total + 1,
-        pops: [...pops.slice(-3), { id: total + 1, nickname }],
+        pops: [...pops.slice(-3), { id: total + 1, nickname, emoji: choice.emoji }],
       }))
     }
     s.on('poll-update', update)
@@ -666,9 +673,9 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
     })
   }
 
-  const clap = () => {
+  const sendReaction = reaction => {
     const socket = getSocket()
-    if (socket.connected) socket.emit('react-to-poll', { code: joinCode })
+    if (socket.connected) socket.emit('react-to-poll', { code: joinCode, reaction })
   }
 
   const participantControls = !ended && (
@@ -684,9 +691,15 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
         <p id="poll-nickname-help" className="mt-1 text-xs text-muted">Shown on the host screen.</p>
         {nicknameError && <p role="alert" className="mt-1 text-sm text-danger">{nicknameError}</p>}
       </form>
-      <Button variant="secondary" onClick={clap} className="w-full min-h-11 touch-manipulation motion-safe:active:scale-[.98]">
-        <span aria-hidden="true">👏</span> Clap
-      </Button>
+      <div role="group" aria-label="Reactions" className="grid grid-cols-3 gap-2">
+        {POLL_REACTIONS.map(({ id, emoji, label }) => (
+          <Button key={id} variant="secondary" size="sm" onClick={() => sendReaction(id)}
+            className="flex-col gap-0.5 touch-manipulation motion-safe:active:scale-[.98]">
+            <span aria-hidden="true" className="text-lg leading-tight">{emoji}</span>
+            {label}
+          </Button>
+        ))}
+      </div>
     </Panel>
   )
 
@@ -743,13 +756,13 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
         <Panel className="mb-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-semibold">Live reactions</h2>
-            <span className="text-sm tabular-nums text-muted">{reactions.total} {reactions.total === 1 ? 'clap' : 'claps'}</span>
+            <span className="text-sm tabular-nums text-muted">{reactions.total} {reactions.total === 1 ? 'reaction' : 'reactions'}</span>
           </div>
           <div className="mt-2 flex h-8 items-center gap-1.5 overflow-hidden" aria-hidden="true">
-            {reactions.pops.map(({ id, nickname }) => (
+            {reactions.pops.map(({ id, nickname, emoji }) => (
               <span key={id} className="poll-reaction-pop min-w-0 shrink truncate rounded-full bg-highlight px-2 py-1 text-xs font-semibold text-ink"
                 onAnimationEnd={() => setReactions(current => ({ ...current, pops: current.pops.filter(pop => pop.id !== id) }))}>
-                👏 {nickname}
+                {emoji} {nickname}
               </span>
             ))}
           </div>
