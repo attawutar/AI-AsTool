@@ -1,7 +1,7 @@
+import { pagePaths, participantPages } from './routes'
+
 export function sessionLink(activity, code) {
-  const link = new URL(window.location.href)
-  link.search = ''
-  link.hash = ''
+  const link = new URL(pagePaths[participantPages[activity]], window.location.origin)
   link.searchParams.set(activity, code)
   return link.href
 }

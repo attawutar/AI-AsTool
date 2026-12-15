@@ -1,4 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
+import PageLink from './PageLink'
+import { pagePaths } from './routes'
 import { PDFDocument, rgb, StandardFonts, degrees } from 'pdf-lib'
 import heic2any from 'heic2any'
 
@@ -626,10 +628,19 @@ function ScanDocument({onBack}){
   const [busy,setBusy]=useState(false)
   const [status,setStatus]=useState('')
   const [streaming,setStreaming]=useState(false)
+  const [startingCamera,setStartingCamera]=useState(false)
   const videoRef=useRef();const canvasRef=useRef();const streamRef=useRef()
+  useEffect(()=>()=>streamRef.current?.getTracks().forEach(track=>track.stop()),[])
   const startCam=async()=>{
-    try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});streamRef.current=s;videoRef.current.srcObject=s;videoRef.current.play();setStreaming(true)}
-    catch{setStatus('Camera access denied.')}
+    setStartingCamera(true)
+    try {
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})
+      if(!videoRef.current){stream.getTracks().forEach(track=>track.stop());return}
+      streamRef.current=stream
+      videoRef.current.srcObject=stream
+      setStreaming(true)
+    }catch{setStatus('Camera access denied.')}
+    finally{setStartingCamera(false)}
   }
   const stopCam=()=>{streamRef.current?.getTracks().forEach(t=>t.stop());setStreaming(false)}
   const capture=()=>{
@@ -654,8 +665,8 @@ function ScanDocument({onBack}){
       <div className="w-full max-w-md">
         <Back onBack={()=>{stopCam();onBack()}}/>
         <h1 className="text-ink font-black text-2xl mb-6">Scan Document</h1>
-        {!streaming?<Btn onClick={startCam} className="w-full mb-4">📷 Start Camera</Btn>:<>
-          <video ref={videoRef} className="w-full rounded-xl mb-3" playsInline muted/>
+        <video ref={videoRef} className="w-full rounded-xl mb-3" hidden={!streaming} autoPlay playsInline muted/>
+        {!streaming?<Btn onClick={startCam} disabled={startingCamera} className="w-full mb-4">📷 Start Camera</Btn>:<>
           <div className="flex gap-2 mb-4"><Btn onClick={capture} className="flex-1">📸 Capture</Btn><Btn v="secondary" onClick={stopCam} className="flex-1">Stop</Btn></div>
         </>}
         <canvas ref={canvasRef} className="hidden"/>
@@ -974,30 +985,28 @@ const toolGroups = [
   },
 ]
 
-export default function PDFToolsScreen({ onBack }) {
-  const [activeTool, setActiveTool] = useState(null)
-  if (activeTool) {
-    const ActiveTool = activeTool
-    return <ActiveTool onBack={() => setActiveTool(null)} />
-  }
+export default function PDFToolsScreen({ onBack, onNavigate, onToolBack, toolId }) {
+  const ActiveTool = toolGroups.flatMap(group => group.tools).find(([id]) => id === toolId)?.[3]
+  if (ActiveTool) return <ActiveTool onBack={onToolBack} />
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-5 py-8 sm:px-10">
-      <Back onBack={onBack} />
+      <Back onBack={toolId ? onToolBack : onBack} />
       <h1 className="mb-2 text-4xl font-bold tracking-tight sm:text-5xl">PDF &amp; image tools</h1>
+      {toolId && <p role="alert" className="mb-4 text-danger">This tool could not be found.</p>}
       <p className="mb-8 text-base text-muted">Choose a tool to work with files in your browser.</p>
       <div className="grid items-start gap-8 md:grid-cols-3">
         {toolGroups.map(({ name, tools }) => (
           <section key={name}>
             <h2 className="border-b-2 border-ink pb-2 text-lg font-bold">{name}</h2>
-            {tools.map(([id, label, detail, Tool]) => (
-              <button key={id} type="button" className="tool-index-row" onClick={() => setActiveTool(() => Tool)}>
+            {tools.map(([id, label, detail]) => (
+              <PageLink key={id} href={`${pagePaths['pdf-tools']}/${id}`} onNavigate={onNavigate} className="tool-index-row">
                 <span>
                   <span className="block font-bold">{label}</span>
                   <span className="block text-sm text-muted">{detail}</span>
                 </span>
                 <span aria-hidden="true" className="shrink-0 text-accent">↗</span>
-              </button>
+              </PageLink>
             ))}
           </section>
         ))}

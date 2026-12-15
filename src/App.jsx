@@ -3,6 +3,8 @@ import { io } from 'socket.io-client'
 import PDFToolsScreen from './PDFTools'
 import LiveQuestionsScreen from './LiveQuestions'
 import SessionQr, { sessionLink } from './SessionQr'
+import PageLink from './PageLink'
+import { pageAt, pagePaths, replaceSearchParam } from './routes'
 
 // ─── Socket singleton ─────────────────────────────────────────────────────────
 let _socket = null
@@ -165,24 +167,24 @@ const activityTools = [
   ['qr-generator', 'QR Generator', 'Turn a link into a QR code'],
 ]
 
-function ToolIndex({ id, title, tools, onSelect }) {
+function ToolIndex({ id, title, tools, onNavigate }) {
   return (
     <section id={id} className="scroll-mt-5">
       <h2 className="border-b-2 border-ink pb-2 text-xl font-bold tracking-tight">{title}</h2>
       {tools.map(([tool, name, detail]) => (
-        <button type="button" className="tool-index-row" key={tool} onClick={() => onSelect(tool)}>
+        <PageLink className="tool-index-row" key={tool} href={pagePaths[tool]} onNavigate={onNavigate}>
           <span>
             <span className="block font-bold">{name}</span>
             <span className="block text-sm text-muted">{detail}</span>
           </span>
           <span className="shrink-0 text-accent" aria-hidden="true">↗</span>
-        </button>
+        </PageLink>
       ))}
     </section>
   )
 }
 
-function WelcomeScreen({ onSelect }) {
+function WelcomeScreen({ onNavigate }) {
   const [joinTool, setJoinTool] = useState('participant')
 
   return (
@@ -196,7 +198,7 @@ function WelcomeScreen({ onSelect }) {
           <nav aria-label="Tools" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold sm:gap-x-6">
             <a href="#live" className="py-2 hover:underline">Live sessions</a>
             <a href="#activities" className="py-2 hover:underline">Activities</a>
-            <button type="button" onClick={() => onSelect('pdf-tools')} className="py-2 hover:underline">PDF tools</button>
+            <PageLink href={pagePaths['pdf-tools']} onNavigate={onNavigate} className="py-2 hover:underline">PDF tools</PageLink>
           </nav>
         </div>
       </header>
@@ -206,10 +208,10 @@ function WelcomeScreen({ onSelect }) {
           <section>
             <h1 className="home-title">Event<br className="hidden sm:block" /> Helper<span aria-hidden="true" className="text-accent">.</span></h1>
             <p className="mt-4 max-w-xs text-lg leading-snug text-muted">Run Q&amp;A, polls and group activities from your browser.</p>
-            <Button onClick={() => onSelect('qna')} className="mt-5">Open Live Q&amp;A <span aria-hidden="true">↗</span></Button>
+            <PageLink href={pagePaths.qna} onNavigate={onNavigate} className="tool-button tool-button--primary mt-5 px-5 py-2.5">Open Live Q&amp;A <span aria-hidden="true">↗</span></PageLink>
           </section>
 
-          <form className="join-ticket" onSubmit={event => { event.preventDefault(); onSelect(joinTool) }}>
+          <form className="join-ticket" onSubmit={event => { event.preventDefault(); onNavigate(pagePaths[joinTool]) }}>
             <h2 className="text-2xl font-bold tracking-tight">Join a session</h2>
             <label htmlFor="join-tool" className="mt-3 block text-sm font-semibold">Activity</label>
             <select id="join-tool" className="tool-input mt-1" value={joinTool} onChange={event => setJoinTool(event.target.value)}>
@@ -223,13 +225,13 @@ function WelcomeScreen({ onSelect }) {
         </div>
 
         <div className="grid items-start gap-8 md:grid-cols-2 lg:gap-12">
-          <ToolIndex id="live" title="Live sessions" tools={liveTools} onSelect={onSelect} />
-          <ToolIndex id="activities" title="Activity tools" tools={activityTools} onSelect={onSelect} />
+          <ToolIndex id="live" title="Live sessions" tools={liveTools} onNavigate={onNavigate} />
+          <ToolIndex id="activities" title="Activity tools" tools={activityTools} onNavigate={onNavigate} />
         </div>
         <div className="mt-8">
           <ToolIndex id="files" title="Files & images" tools={[
             ['pdf-tools', 'PDF Tools', 'Merge, edit and convert documents and images'],
-          ]} onSelect={onSelect} />
+          ]} onNavigate={onNavigate} />
         </div>
       </main>
     </div>
@@ -352,9 +354,16 @@ function ParticipantJoinScreen({ onBack, initialCode = '' }) {
   const join = () => {
     if (!code.trim() || !name.trim()) return setError('Enter both a code and your name.')
     setLoading(true); setError('')
-    socket.emit('join-room', { roomCode: code.trim().toUpperCase(), name: name.trim() }, ({ success, error: e, groups: g, myGroupIndex: mgi }) => {
+    const joinedCode = code.trim().toUpperCase()
+    const page = window.location.href
+    socket.emit('join-room', { roomCode: joinedCode, name: name.trim() }, ({ success, error: e, groups: g, myGroupIndex: mgi }) => {
+      if (window.location.href !== page) return
       setLoading(false)
-      if (success) { setJoined(true); if (g) { setGroups(g); setMyGroupIndex(mgi ?? -1) } }
+      if (success) {
+        replaceSearchParam('group', joinedCode)
+        setJoined(true)
+        if (g) { setGroups(g); setMyGroupIndex(mgi ?? -1) }
+      }
       else { setShowRoomCode(true); setError(e || 'Could not join.') }
     })
   }
@@ -560,7 +569,7 @@ const POLL_REACTIONS = [
   { id: 'laugh', emoji: '😂', label: 'Laugh' },
 ]
 
-function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
+function PollScreen({ onBack, onNavigate, initialMode = 'landing', initialCode = '' }) {
   const [mode, setMode] = useState(initialCode ? 'joining' : initialMode)
   const [question, setQuestion] = useState('')
   const [options, setOptions] = useState(['', ''])
@@ -618,6 +627,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
     return joinByCode('join-poll', joinCode, result => {
       if (result?.success) {
         const { question, options, votes, voted, total, nickname } = result
+        replaceSearchParam('poll', joinCode.trim().toUpperCase())
         setPollData({ question, options, votes, total: total || 0 })
         setNickname(nickname)
         setNicknameDraft(nickname)
@@ -705,6 +715,9 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
 
   const resetPoll = () => { getSocket().emit('reset-poll', { code: pollCode }); setEnded(false) }
   const endPoll = () => getSocket().emit('end-poll', { code: pollCode })
+  useEffect(() => {
+    if (pollCode) return () => getSocket().emit('end-poll', { code: pollCode })
+  }, [pollCode])
 
   if (mode === 'joining') return <JoiningSession title="Live Poll" message="Opening the poll…" onBack={onBack} />
 
@@ -714,8 +727,8 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
         <BackBtn onBack={onBack} />
         <ToolHeading>Live Poll</ToolHeading>
         <div className="space-y-3">
-          <Button onClick={() => setMode('host-setup')} className="w-full" size="lg">🗳️ Create a Poll (Host)</Button>
-          <Button onClick={() => setMode('join')} variant="secondary" className="w-full" size="lg">📊 Join a Poll (Vote)</Button>
+          <PageLink href={pagePaths['poll-create']} onNavigate={onNavigate} className="tool-button tool-button--primary w-full px-6 py-3 text-lg">🗳️ Create a Poll (Host)</PageLink>
+          <PageLink href={pagePaths['poll-join']} onNavigate={onNavigate} className="tool-button tool-button--secondary w-full px-6 py-3 text-lg">📊 Join a Poll (Vote)</PageLink>
         </div>
       </div>
     </div>
@@ -724,7 +737,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
   if (mode === 'host-setup') return (
     <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <BackBtn onBack={() => setMode('landing')} />
+        <BackBtn onBack={onBack} />
         <ToolHeading>Live Poll</ToolHeading>
         <Panel>
           <h2 className="text-ink font-bold mb-4">Create Poll</h2>
@@ -751,7 +764,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
   if (mode === 'hosting' && pollData) return (
     <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
-        <BackBtn onBack={() => { endPoll(); setMode('landing') }} />
+        <BackBtn onBack={onBack} />
         <ToolHeading>Live Poll</ToolHeading>
         <Panel className="mb-4">
           <div className="flex items-center justify-between gap-2">
@@ -816,7 +829,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
   if (mode === 'join') return (
     <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <BackBtn onBack={initialMode === 'join' ? onBack : () => setMode('landing')} />
+        <BackBtn onBack={onBack} />
         <ToolHeading>Join a Poll</ToolHeading>
         <Panel>
           <label htmlFor="poll-join-code" className="mb-1 block text-sm font-semibold">Poll code</label>
@@ -884,7 +897,7 @@ function PollScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
 }
 
 // ─── Team Scoreboard ──────────────────────────────────────────────────────────
-function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' }) {
+function ScoreboardScreen({ onBack, onNavigate, initialMode = 'landing', initialCode = '' }) {
   const [mode, setMode] = useState(initialCode ? 'joining' : initialMode)
   const [teamInputs, setTeamInputs] = useState(['','','',''])
   const [sbCode, setSbCode] = useState('')
@@ -903,6 +916,7 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
     if (mode !== 'joining') return
     return joinByCode('join-scoreboard', joinCode, result => {
       if (result?.success) {
+        replaceSearchParam('scoreboard', joinCode.trim().toUpperCase())
         setTeams(result.teams)
         setMode('watching')
       } else {
@@ -944,8 +958,8 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
         <BackBtn onBack={onBack} />
         <ToolHeading>Team Scoreboard</ToolHeading>
         <div className="space-y-3">
-          <Button onClick={() => setMode('host-setup')} className="w-full" size="lg">🏆 Create Scoreboard (Host)</Button>
-          <Button onClick={() => setMode('join')} variant="secondary" className="w-full" size="lg">👁️ Watch Live</Button>
+          <PageLink href={pagePaths['scoreboard-create']} onNavigate={onNavigate} className="tool-button tool-button--primary w-full px-6 py-3 text-lg">🏆 Create Scoreboard (Host)</PageLink>
+          <PageLink href={pagePaths['scoreboard-watch']} onNavigate={onNavigate} className="tool-button tool-button--secondary w-full px-6 py-3 text-lg">👁️ Watch Live</PageLink>
         </div>
       </div>
     </div>
@@ -954,7 +968,7 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
   if (mode === 'host-setup') return (
     <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <BackBtn onBack={() => setMode('landing')} />
+        <BackBtn onBack={onBack} />
         <ToolHeading>Team Scoreboard</ToolHeading>
         <Panel>
           <h2 className="text-ink font-bold mb-4">Team Names</h2>
@@ -978,7 +992,7 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
   if (mode === 'hosting') return (
     <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-md">
-        <BackBtn onBack={() => setMode('landing')} />
+        <BackBtn onBack={onBack} />
         <ToolHeading>Team Scoreboard</ToolHeading>
         <SessionInvite activity="scoreboard" code={sbCode} codeLabel="Scoreboard code" instruction="Scan to watch the scores" />
         <div className="space-y-2 mb-4">
@@ -1003,7 +1017,7 @@ function ScoreboardScreen({ onBack, initialMode = 'landing', initialCode = '' })
   if (mode === 'join') return (
     <div className="min-h-screen flex flex-col items-center py-10 px-4">
       <div className="w-full max-w-sm">
-        <BackBtn onBack={initialMode === 'join' ? onBack : () => setMode('landing')} />
+        <BackBtn onBack={onBack} />
         <ToolHeading>Watch Scoreboard</ToolHeading>
         <Panel>
           <label htmlFor="scoreboard-join-code" className="mb-1 block text-sm font-semibold">Scoreboard code</label>
@@ -1527,40 +1541,58 @@ function QRGeneratorScreen({ onBack }) {
 }
 
 // ─── Root App ─────────────────────────────────────────────────────────────────
-const joinRoutes = [
-  ['qna', 'qna'],
-  ['group', 'participant'],
-  ['poll', 'poll-join'],
-  ['scoreboard', 'scoreboard-watch'],
-]
-
 function linkedCode(params, activity) {
   const code = params.get(activity)?.trim().toUpperCase() ?? ''
   return /^[A-Z0-9]{4}$/.test(code) ? code : ''
 }
 
 export default function App() {
-  const params = new URLSearchParams(window.location.search)
-  const [screen, setScreen] = useState(() => joinRoutes.find(([activity]) => params.has(activity))?.[1] ?? 'welcome')
-  const back = () => { window.history.replaceState({}, '', window.location.pathname); setScreen('welcome') }
+  const [url, setUrl] = useState(() => new URL(window.location.href))
+  const screen = pageAt(url.pathname, url.searchParams)
+  useEffect(() => {
+    const sync = () => setUrl(new URL(window.location.href))
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [])
+
+  const navigate = (path, replace = false) => {
+    if (`${window.location.pathname}${window.location.search}${window.location.hash}` === path) return
+    const state = { from: window.location.pathname }
+    if (replace) window.history.replaceState(window.history.state, '', path)
+    else window.history.pushState(state, '', path)
+    setUrl(new URL(window.location.href))
+    window.scrollTo(0, 0)
+  }
+  const backTo = (parent, otherParent = parent) => () => {
+    const from = window.history.state?.from
+    if (from === parent || from === otherParent) window.history.back()
+    else navigate(parent, true)
+  }
+  const back = backTo(pagePaths.welcome)
   return (
-    <div>
-      {screen==='welcome'      && <WelcomeScreen onSelect={setScreen} />}
+    <div key={url.pathname + url.search}>
+      {screen==='welcome'      && <WelcomeScreen onNavigate={navigate} />}
       {screen==='host'         && <HostScreen onBack={back} />}
-      {screen==='participant'  && <ParticipantJoinScreen onBack={back} initialCode={linkedCode(params, 'group')} />}
+      {screen==='participant'  && <ParticipantJoinScreen onBack={back} initialCode={linkedCode(url.searchParams, 'group')} />}
       {screen==='timer'        && <TimerScreen onBack={back} />}
-      {screen==='poll'         && <PollScreen onBack={back} />}
-      {screen==='poll-join'    && <PollScreen onBack={back} initialMode="join" initialCode={linkedCode(params, 'poll')} />}
+      {screen==='poll'         && <PollScreen onBack={back} onNavigate={navigate} />}
+      {screen==='poll-create'  && <PollScreen onBack={backTo(pagePaths.poll)} initialMode="host-setup" />}
+      {screen==='poll-join'    && <PollScreen onBack={backTo(pagePaths.poll, pagePaths.welcome)} initialMode="join" initialCode={linkedCode(url.searchParams, 'poll')} />}
       {screen==='qna'          && <LiveQuestionsScreen socket={getSocket()} onBack={back} />}
       {screen==='qna-join'     && <LiveQuestionsScreen socket={getSocket()} onBack={back} guestOnly />}
-      {screen==='scoreboard'   && <ScoreboardScreen onBack={back} />}
-      {screen==='scoreboard-watch' && <ScoreboardScreen onBack={back} initialMode="join" initialCode={linkedCode(params, 'scoreboard')} />}
+      {screen==='scoreboard'   && <ScoreboardScreen onBack={back} onNavigate={navigate} />}
+      {screen==='scoreboard-create' && <ScoreboardScreen onBack={backTo(pagePaths.scoreboard)} initialMode="host-setup" />}
+      {screen==='scoreboard-watch' && <ScoreboardScreen onBack={backTo(pagePaths.scoreboard, pagePaths.welcome)} initialMode="join" initialCode={linkedCode(url.searchParams, 'scoreboard')} />}
       {screen==='spin-wheel'   && <SpinWheelScreen onBack={back} />}
       {screen==='icebreaker'   && <IcebreakerScreen onBack={back} />}
       {screen==='seating'      && <SeatingScreen onBack={back} />}
       {screen==='lucky-draw'   && <LuckyDrawScreen onBack={back} />}
       {screen==='qr-generator' && <QRGeneratorScreen onBack={back} />}
-      {screen==='pdf-tools'    && <PDFToolsScreen onBack={back} />}
+      {screen==='pdf-tools'    && <PDFToolsScreen onBack={back} onNavigate={navigate} onToolBack={backTo(pagePaths['pdf-tools'])} toolId={url.pathname.split('/')[2]} />}
+      {!screen && <main className="mx-auto max-w-md px-4 py-10">
+        <ToolHeading>Page not found</ToolHeading>
+        <PageLink href={pagePaths.welcome} onNavigate={navigate} className="tool-back">← Home</PageLink>
+      </main>}
     </div>
   )
 }

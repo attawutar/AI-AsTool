@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import SessionQr, { sessionLink } from './SessionQr'
+import { replaceSearchParam } from './routes'
 
 const button = 'tool-button tool-button--primary px-5'
 const input = 'tool-input'
@@ -18,7 +19,7 @@ export default function LiveQuestionsScreen({ socket, onBack, guestOnly = false 
   const [code, setCode] = useState(() => params.get('qna')?.toUpperCase() || '')
   const [hostToken, setHostToken] = useState(() => {
     const saved = savedSession()
-    return saved && saved.code === params.get('qna')?.toUpperCase() && !params.has('display') ? saved.hostToken : ''
+    return saved && !guestOnly && saved.code === params.get('qna')?.toUpperCase() && !params.has('display') ? saved.hostToken : ''
   })
   const [board, setBoard] = useState(null)
   const [isHost, setIsHost] = useState(false)
@@ -60,14 +61,20 @@ export default function LiveQuestionsScreen({ socket, onBack, guestOnly = false 
     }
   }, [socket, code, hostToken])
 
+  const showProjector = show => {
+    setPresenting(show)
+    replaceSearchParam('display', show ? '1' : '')
+  }
   const openSession = (nextCode, token = '') => {
     setBoard(null); setReady(false); setError(''); setNotice(''); setIsHost(false)
-    setHostToken(token); setCode(nextCode); setPresenting(false)
-    window.history.replaceState({}, '', `${window.location.pathname}?qna=${encodeURIComponent(nextCode)}`)
+    setHostToken(token); setCode(nextCode); showProjector(false)
+    replaceSearchParam('qna', nextCode)
   }
   const create = async e => {
     e.preventDefault(); setBusy(true); setError('')
+    const page = window.location.href
     const result = await request(socket, 'qna-create', { title })
+    if (window.location.href !== page) return
     setBusy(false)
     if (!result?.success) return setError(result?.error || 'Could not create the session.')
     openSession(result.code, result.hostToken)
@@ -107,14 +114,14 @@ export default function LiveQuestionsScreen({ socket, onBack, guestOnly = false 
             catch { setError('Could not copy. Select and copy the guest link below.') }
           }}>Copy guest link</button>
           <button type="button" className="tool-button tool-button--secondary px-3 text-sm"
-            onClick={() => setPresenting(true)}>Projector view</button>
+            onClick={() => showProjector(true)}>Projector view</button>
           {isHost && <a className="tool-button tool-button--ghost px-3 text-sm"
             href={`${guestUrl}&display=1`} target="_blank" rel="noreferrer">Open display in new tab ↗</a>}
           <a href={guestUrl} className="basis-full break-all text-sm text-accent hover:underline">{guestUrl}</a>
         </div>
       )}
       {!board && <button type="button" className="tool-button tool-button--ghost mt-3 px-3 text-sm"
-        onClick={() => { setCode(''); setPresenting(false); window.history.replaceState({}, '', window.location.pathname) }}>Try another code</button>}
+        onClick={() => { setCode(''); showProjector(false); replaceSearchParam('qna', '') }}>Try another code</button>}
     </div>
   )
 
@@ -143,7 +150,7 @@ export default function LiveQuestionsScreen({ socket, onBack, guestOnly = false 
       <div className={`mx-auto ${presenting ? 'max-w-7xl' : guestOnly || (board && !isHost) ? 'max-w-xl' : 'max-w-5xl'}`}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           {presenting
-            ? <button type="button" className="tool-back mb-0" onClick={() => setPresenting(false)}>← Exit projector view</button>
+            ? <button type="button" className="tool-back mb-0" onClick={() => showProjector(false)}>← Exit projector view</button>
             : <button type="button" className="tool-back mb-0" onClick={onBack}>← Back</button>}
           <span role="status" className={`text-sm font-semibold ${connected && (!code || ready) ? 'text-success' : 'text-warning'}`}>
             {connected ? (code && !ready ? 'Joining session…' : code ? 'Live' : 'Connected') : 'Reconnecting…'}
