@@ -5,6 +5,7 @@ import LiveQuestionsScreen from './LiveQuestions'
 import SessionQr, { sessionLink } from './SessionQr'
 import PageLink from './PageLink'
 import { pageAt, pagePaths, replaceSearchParam } from './routes'
+import { maxOptions } from '../poll-config.json'
 
 // ─── Socket singleton ─────────────────────────────────────────────────────────
 let _socket = null
@@ -563,6 +564,7 @@ function TimerScreen({ onBack }) {
 
 // ─── Live Poll ────────────────────────────────────────────────────────────────
 const POLL_COLORS = ['#06b6d4','#8b5cf6','#10b981','#f59e0b']
+const pollColor = index => POLL_COLORS[index % POLL_COLORS.length]
 const POLL_REACTIONS = [
   { id: 'clap', emoji: '👏', label: 'Clap' },
   { id: 'heart', emoji: '❤️', label: 'Heart' },
@@ -743,15 +745,21 @@ function PollScreen({ onBack, onNavigate, initialMode = 'landing', initialCode =
           <h2 className="text-ink font-bold mb-4">Create Poll</h2>
           <input value={question} onChange={e => setQuestion(e.target.value)} placeholder="Your question…"
             className="w-full bg-soft border border-line rounded-xl px-4 py-2.5 text-ink placeholder:text-muted mb-4 focus:border-accent" />
-          <p className="text-muted text-xs uppercase tracking-widest mb-2">Answer Options</p>
+          <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
+            <p className="uppercase tracking-widest">Answer Options</p>
+            <p className="tabular-nums" aria-live="polite">{options.length} of {maxOptions}</p>
+          </div>
           {options.map((o, i) => (
             <div key={i} className="flex gap-2 mb-2">
               <input value={o} onChange={e => { const a=[...options]; a[i]=e.target.value; setOptions(a) }} placeholder={`Option ${i+1}`}
-                className="flex-1 bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm" />
-              {options.length > 2 && <button onClick={() => setOptions(options.filter((_,j)=>j!==i))} className="text-muted hover:text-danger text-xl px-1">×</button>}
+                className="min-w-0 flex-1 bg-soft border border-line rounded-xl px-3 py-2 text-ink placeholder:text-muted focus:border-accent text-sm" />
+              {options.length > 2 && <button type="button" aria-label={`Remove option ${i+1}`}
+                onClick={() => setOptions(options.filter((_,j)=>j!==i))} className="text-muted hover:text-danger text-xl px-2">×</button>}
             </div>
           ))}
-          {options.length < 4 && <button onClick={() => setOptions([...options,''])} className="text-accent text-sm hover:text-accent mb-4 block">+ Add option</button>}
+          <button type="button" disabled={options.length >= maxOptions}
+            onClick={() => setOptions(current => current.length < maxOptions ? [...current, ''] : current)}
+            className="mb-4 block text-sm text-accent disabled:opacity-50">+ Add option</button>
           {error && <p className="text-danger text-sm mb-3">{error}</p>}
           <Button onClick={createPoll} disabled={loading} className="w-full mt-1">
             {loading ? <Spinner /> : '🚀 Start Poll'}
@@ -803,7 +811,7 @@ function PollScreen({ onBack, onNavigate, initialMode = 'landing', initialCode =
               </div>
               <div className="h-3 rounded-full bg-soft overflow-hidden">
                 <div className="h-full rounded-full transition-all duration-500"
-                  style={{width:`${pollData.total>0?pollData.votes[i]/pollData.total*100:0}%`,background:POLL_COLORS[i]}} />
+                  style={{width:`${pollData.total>0?pollData.votes[i]/pollData.total*100:0}%`,background:pollColor(i)}} />
               </div>
             </div>
           ))}
@@ -853,7 +861,7 @@ function PollScreen({ onBack, onNavigate, initialMode = 'landing', initialCode =
             {pollData.options.map((opt,i) => (
               <button key={i} onClick={() => submitVote(i)} disabled={ended}
                 className="w-full py-3 px-4 rounded-xl border border-line bg-soft hover:bg-soft text-ink text-left transition-all hover:border-accent/30">
-                <span className="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold mr-3 text-ink" style={{background:POLL_COLORS[i]}}>{i+1}</span>
+                <span className="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold mr-3 text-ink" style={{background:pollColor(i)}}>{i+1}</span>
                 {opt}
               </button>
             ))}
@@ -883,7 +891,7 @@ function PollScreen({ onBack, onNavigate, initialMode = 'landing', initialCode =
               </div>
               <div className="h-2.5 rounded-full bg-soft overflow-hidden">
                 <div className="h-full rounded-full transition-all duration-500"
-                  style={{width:`${pollData.total>0?pollData.votes[i]/pollData.total*100:0}%`,background:POLL_COLORS[i]}} />
+                  style={{width:`${pollData.total>0?pollData.votes[i]/pollData.total*100:0}%`,background:pollColor(i)}} />
               </div>
             </div>
           ))}

@@ -3,6 +3,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
 const path = require('path');
+const { maxOptions } = require('./poll-config.json');
 
 const app = express();
 app.use(cors({ origin: '*' }));
@@ -158,12 +159,15 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('create-poll', ({ question, options }, cb) => {
-    if (!question?.trim() || !Array.isArray(options) || options.length < 2)
+  socket.on('create-poll', (payload, cb) => {
+    const { question, options } = payload || {};
+    if (typeof question !== 'string' || !question.trim() || !Array.isArray(options) || options.some(option => typeof option !== 'string'))
       return cb?.({ success: false, error: 'Need a question and at least 2 options' });
+    const opts = options.map(option => option.trim()).filter(Boolean);
+    if (opts.length < 2 || opts.length > maxOptions)
+      return cb?.({ success: false, error: `Add between 2 and ${maxOptions} options.` });
     let code, tries = 0;
     do { code = generateRoomCode(); tries++; } while (polls.has(code) && tries < 100);
-    const opts = options.map(o => o.trim()).filter(Boolean);
     const poll = { code, hostId: socket.id, question: question.trim(), options: opts, votes: new Array(opts.length).fill(0), voters: new Set(), participants: new Map(), active: true };
     polls.set(code, poll);
     socket.join('poll_' + code);
@@ -213,7 +217,8 @@ io.on('connection', (socket) => {
     const poll = polls.get((code || '').toUpperCase());
     if (!poll || !poll.active) return cb?.({ success: false, error: 'Poll not available' });
     if (poll.voters.has(socket.id)) return cb?.({ success: false, error: 'Already voted' });
-    if (optionIndex < 0 || optionIndex >= poll.options.length) return cb?.({ success: false });
+    if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= poll.options.length)
+      return cb?.({ success: false, error: 'Choose an available option.' });
     poll.votes[optionIndex]++;
     poll.voters.add(socket.id);
     io.to('poll_' + poll.code).emit('poll-update', { code: poll.code, votes: poll.votes, total: poll.voters.size });
